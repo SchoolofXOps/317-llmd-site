@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One GPU Batching Playground</title>
+<style>
+:root{--bg:#0b1220;--panel:#111b30;--panel2:#16233f;--line:#25365a;--tx:#dbe6fb;--mut:#8da2c8;--acc:#4fa3ff;--acc2:#b48cff;--ok:#3ecf8e;--warn:#f5b84a;--bad:#ff6b6b}
+*{box-sizing:border-box}
+html{font-size:clamp(10.5px,0.4vw + 9.1px,16px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;font-size:1rem}
+#app{height:100%;display:flex;flex-direction:column;gap:.4rem;padding:.5rem .6rem}
+header{display:flex;align-items:center;gap:.8rem;flex:0 0 auto}
+header h1{font-size:1.1rem;margin:0;font-weight:650}
+header .sub{color:var(--mut);font-size:.8rem}
+#clock{margin-left:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--mut);cursor:default}
+button,input,select,label.ctl{cursor:pointer}
+button{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:.4rem;padding:.3rem .7rem;font-size:.85rem}
+button:hover{border-color:var(--acc);background:#1b2c52}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+select{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:.35rem;padding:.2rem .3rem;font-size:.82rem;flex:1;min-width:0}
+select:hover{border-color:var(--acc)}
+#challenge{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-left:.3rem solid var(--acc2);border-radius:.4rem;padding:.4rem .6rem;display:flex;gap:.7rem;align-items:flex-start}
+#challenge.success{border-left-color:var(--ok);background:#0f2a22}
+#dots{display:flex;gap:.3rem;padding-top:.2rem;cursor:default}
+.dot{width:.7rem;height:.7rem;border-radius:50%;border:2px solid var(--line);background:transparent}
+.dot.cur{border-color:var(--acc2);box-shadow:0 0 0 2px #b48cff44}
+.dot.done{background:var(--ok);border-color:var(--ok)}
+#chBody{flex:1;font-size:.86rem;line-height:1.35;cursor:default}
+#chBody b.t{color:var(--acc2)}
+#challenge.success #chBody b.t{color:var(--ok)}
+#chPred{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.3rem;align-items:center}
+#chPred button,#chBody button{font-size:.8rem;padding:.2rem .55rem}
+#chPred .skip{background:transparent;border-style:dashed;color:var(--mut)}
+#chProg{color:var(--mut);font-family:ui-monospace,Menlo,monospace;font-size:.76rem;margin-top:.2rem}
+#main{flex:1;min-height:0;display:grid;grid-template-columns:clamp(220px,19rem,330px) 1fr;gap:.5rem}
+#ctrls{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.5rem .6rem;overflow:auto;display:flex;flex-direction:column;gap:.4rem}
+#ctrls h2,#right h2{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:.2rem 0 .1rem;font-weight:600}
+.row{display:flex;align-items:center;gap:.4rem;font-size:.8rem}
+.row .nm{width:6.3rem;flex:0 0 auto;color:var(--tx);font-size:.76rem;cursor:default}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--acc)}
+.row .v{width:3.9rem;text-align:right;font-family:ui-monospace,Menlo,monospace;color:var(--acc);font-size:.76rem;cursor:default}
+#prefixWrap{border:1px dashed var(--acc2);border-radius:.35rem;padding:.3rem .4rem;font-size:.8rem}
+#prefixWrap:hover{background:#1c1633}
+#right{min-width:0;min-height:0;display:flex;flex-direction:column;gap:.45rem}
+#mem{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .5rem;cursor:default}
+#mem *{cursor:default}
+#memBar{position:relative;display:flex;height:1.5rem;border:1px solid var(--line);border-radius:.3rem;overflow:hidden;background:#0a1020}
+#memBar>div{height:100%;transition:width .15s}
+.sw{background:#6f56c9}.su{background:var(--acc)}.sf{background:#1d3a66}
+.so{background:repeating-linear-gradient(45deg,#2a3350,#2a3350 .3rem,#1a2038 .3rem,#1a2038 .6rem)}
+.sbad{background:var(--bad)}
+#memLimit{position:absolute;top:-1px;bottom:-1px;width:2px;background:var(--warn)}
+#memLeg{display:flex;flex-wrap:wrap;gap:.2rem .9rem;margin-top:.3rem;font-size:.74rem;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
+#memLeg i{display:inline-block;width:.7rem;height:.7rem;border-radius:.15rem;margin-right:.3rem;vertical-align:-.1rem}
+#memErr{margin-top:.3rem;font-family:ui-monospace,Menlo,monospace;font-size:.76rem;color:var(--bad);line-height:1.35;display:none}
+#cards{flex:0 0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;cursor:default}
+#cards *{cursor:default}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.3rem .45rem;min-width:0}
+.card .k{font-family:ui-monospace,Menlo,monospace;font-size:.64rem;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card b{display:block;font-family:ui-monospace,Menlo,monospace;font-size:1.05rem;font-weight:650}
+.card small{color:var(--mut);font-size:.66rem}
+.card.hot b{color:var(--bad)}.card.warm b{color:var(--warn)}
+#bottom{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+#plotWrap,#evWrap{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .5rem;min-height:0;display:flex;flex-direction:column;cursor:default}
+#plotWrap *{cursor:default}
+#plot{flex:1;min-height:0;width:100%}
+#plot text{font-family:ui-monospace,Menlo,monospace;fill:#8da2c8;font-size:9px}
+#plot .pt text{fill:#dbe6fb}
+#events{flex:1;min-height:0;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.72rem;line-height:1.35;color:#9fb4dc;background:#080e1b;border-radius:.3rem;padding:.3rem .4rem}
+#events *{cursor:default}
+#events .a{color:var(--ok)}#events .w{color:var(--warn)}#events .p{color:var(--acc2)}#events .e{color:var(--bad)}
+footer{flex:0 0 auto;font-size:.7rem;color:var(--mut);line-height:1.3;cursor:default}
+@media (max-width:620px){
+ body{overflow:auto}
+ #app{height:auto}
+ #main,#bottom{grid-template-columns:1fr}
+ #cards{grid-template-columns:repeat(2,1fr)}
+ #ctrls{overflow:visible}
+ #plotWrap{min-height:14rem}
+ #events{max-height:12rem}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <header>
+  <h1>One GPU, one model server</h1>
+  <span class="sub">batching, KV-cache memory, latency versus throughput</span>
+  <span id="clock" title="Read-only: simulated time. The model runs about four times faster than a clock on the wall">t=0.0s</span>
+  <button id="pauseBtn" title="Pause or resume the simulated clock">Pause</button>
+  <button id="reset" title="Return every control, the plot, the server and the challenge to the starting state">Reset</button>
+ </header>
+
+ <div id="challenge">
+  <div id="dots"><span class="dot cur"></span><span class="dot"></span><span class="dot"></span></div>
+  <div id="chBody"></div>
+ </div>
+
+ <div id="main">
+  <div id="ctrls">
+   <h2>Model and GPU (changing these restarts the server)</h2>
+   <div class="row"><span class="nm">model preset</span><select id="preset" title="Model size. Weights take parameters x bytes per parameter. A larger model also needs more KV memory per token"></select></div>
+   <div class="row"><span class="nm">precision</span><select id="prec" title="Bytes per weight. Lower precision shrinks the weights and leaves more of the memory limit for the KV pool"></select></div>
+   <div class="row"><span class="nm">GPU memory</span><select id="gpu" title="Total memory on the one GPU. Bigger cards also have faster memory and more compute in this model"></select></div>
+   <div class="row"><span class="nm">memory util</span><input type="range" id="util" min="0.5" max="0.98" step="0.01" value="0.9" title="gpu_memory_utilization: the fraction of GPU memory the server may use. Weights and the KV pool both live inside this limit"><span class="v" id="v_util">0.90</span></div>
+   <h2>Scheduler</h2>
+   <div class="row"><span class="nm">max concurrent seqs</span><input type="range" id="seqs" min="0" max="11" step="1" value="7" title="max_num_seqs: how many sequences may run in one batch. Try several values and watch the plot"><span class="v" id="v_seqs">64</span></div>
+   <h2>Traffic</h2>
+   <div class="row"><span class="nm">arrivals/s</span><input type="range" id="rate" min="0" max="40" step="0.1" value="14" title="Requests arriving per second. Set it high to keep the GPU saturated"><span class="v" id="v_rate">14</span></div>
+   <div class="row"><span class="nm">prompt tokens</span><input type="range" id="prompt" min="0" max="7" step="1" value="2" title="Average prompt length. Prompt tokens fill KV memory and cost prefill time"><span class="v" id="v_prompt">512</span></div>
+   <div class="row"><span class="nm">output tokens</span><input type="range" id="out" min="0" max="6" step="1" value="3" title="Average output length. Each generated token adds to the sequence's KV memory"><span class="v" id="v_out">256</span></div>
+   <div id="prefixWrap"><label class="ctl" title="Prefix sharing: 60% of each prompt is a shared system prompt. Its KV blocks are stored once and its prefill is skipped after the first request"><input type="checkbox" id="prefix"> prefix sharing (60% shared)</label></div>
+  </div>
+
+  <div id="right">
+   <div id="mem">
+    <h2>GPU memory (read-only)</h2>
+    <div id="memBar"></div>
+    <div id="memLeg"></div>
+    <div id="memErr"></div>
+   </div>
+   <div id="cards"></div>
+   <div id="bottom">
+    <div id="plotWrap"><h2>Throughput versus ITL p95 (one point per concurrency tried)</h2><svg id="plot" viewBox="0 0 400 230" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Throughput versus inter-token latency plot"></svg></div>
+    <div id="evWrap"><h2>Server log (read-only)</h2><div id="events" aria-live="off"></div></div>
+   </div>
+  </div>
+ </div>
+ <footer>Teaching model with illustrative constants: GPU speeds, per-sequence overheads and the 60% shared prefix are made up so the curves are easy to read. It is not vLLM's real allocator, not a benchmark and not a sizing tool. Metric names follow the vLLM metrics the course reads.</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+/*MODEL*/
+var BLK=16,CHUNK=512,SLO=40,MINTOK=2048,SHARE=0.6,TICK=100,SPEED=4;
+var PRESETS={small:{n:'small (8B)',P:8,kv:128},medium:{n:'medium (32B)',P:32,kv:256},large:{n:'large (70B)',P:70,kv:320}};
+var PREC={fp16:{n:'fp16 (2 bytes)',b:2},fp8:{n:'fp8 (1 byte)',b:1},int4:{n:'int4 (0.5 byte)',b:0.5}};
+var GPUS={16:{bw:320,tf:65},24:{bw:600,tf:120},48:{bw:860,tf:360},80:{bw:2000,tf:990}};
+var SEQS=[1,2,4,8,16,32,48,64,96,128,192,256];
+var PROMPTS=[128,256,512,1024,2048,4096,8192,16384];
+var OUTS=[32,64,128,256,512,1024,2048];
+var DEF={preset:'small',prec:'fp16',gpu:80,util:0.9,seqs:7,rate:14,prompt:2,out:3,prefix:false};
+function mk(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function layout(c){
+ var pr=PRESETS[c.preset],g=+c.gpu,W=pr.P*PREC[c.prec].b,limit=g*c.util,pool=Math.max(0,limit-W);
+ var kvTok=pr.kv*1024,blocks=Math.floor(pool*1e9/(kvTok*BLK));
+ var L={W:W,limit:limit,pool:pool,total:g,blocks:blocks,kvTok:kvTok,P:pr.P,bw:GPUS[g].bw,tf:GPUS[g].tf,failed:null};
+ if(W>limit){
+  L.failed={kind:'weights',msg:'ERROR model load failed: weights need '+W.toFixed(1)+' GB but the memory limit is '+limit.toFixed(1)+' GB ('+g+' GB x gpu_memory_utilization '+c.util.toFixed(2)+'). Short by '+(W-limit).toFixed(1)+' GB. torch.OutOfMemoryError: CUDA out of memory while loading weights.'};
+ }else if(blocks*BLK<MINTOK){
+  L.failed={kind:'cache',msg:'ERROR ValueError: No available memory for the cache blocks. Weights take '+W.toFixed(1)+' GB of the '+limit.toFixed(1)+' GB limit, leaving '+pool.toFixed(1)+' GB, which holds '+(blocks*BLK)+' tokens. At least '+MINTOK+' tokens must fit.'};
+ }
+ return L;
+}
+function freshS(seed,L){
+ return {rng:mk(seed),t:0,L:L,since:0,reqN:0,running:[],waiting:[],nextArr:Infinity,nextStep:0,shared:null,
+  preempts:0,lastLong:0,steps:[],toks:[],ttfts:[],busy:[],blockedKV:false,blockedSeq:false,lastPre:-9999,lastMet:0,rejected:0,done:0};
+}
+function ceilB(n){return Math.ceil(n/BLK)}
+function exp1(S,rate){return rate>0?-Math.log(1-S.rng())*1000/rate:Infinity}
+function newReq(S,C){
+ var p=Math.max(16,Math.round(PROMPTS[C.prompt]*(0.8+0.4*S.rng()))),o=Math.max(8,Math.round(OUTS[C.out]*(0.8+0.4*S.rng())));
+ var sh=C.prefix?Math.floor(SHARE*PROMPTS[C.prompt]*0.8/BLK)*BLK:0;
+ return {id:++S.reqN,arr:S.t,prompt:p,out:o,sh:sh,gen:0,pl:0,blocks:0,pre:0,first:false,adm:0};
+}
+function sharedBlocks(S,C){
+ if(!S.shared)return 0;
+ var users=0,i;for(i=0;i<S.running.length;i++)if(S.running[i].useSh)users++;
+ if(!C.prefix&&!users){S.shared=null;return 0}
+ return S.shared.tok/BLK;
+}
+function usedBlocks(S,C){var u=sharedBlocks(S,C),i;for(i=0;i<S.running.length;i++)u+=S.running[i].blocks;return u}
+function priv(r){return r.prompt-(r.useSh?r.sh:0)+r.gen}
+function admit(S,C,ev){
+ var L=S.L,wm=Math.max(1,Math.ceil(L.blocks*0.01)),maxSeq=SEQS[C.seqs];
+ S.blockedSeq=false;if(!S.waiting.length)S.blockedKV=false;
+ while(S.waiting.length){
+  var r=S.waiting[0];
+  if(S.running.length>=maxSeq){S.blockedSeq=true;break}
+  var hit=!!(C.prefix&&r.sh>0&&S.shared),useSh=r.sh>0&&(hit||(!S.shared&&C.prefix));
+  var sh=hit?Math.min(r.sh,S.shared.tok):r.sh;
+  var rr={prompt:r.prompt,gen:r.gen,sh:sh,useSh:useSh};
+  var need=ceilB(r.prompt-(useSh?sh:0)+r.gen)+((useSh&&!S.shared)?sh/BLK:0);
+  if(need>L.blocks-wm){S.waiting.shift();S.rejected++;ev('reject req#'+r.id+': needs '+need+' blocks but the pool has only '+L.blocks+' (HTTP 400, prompt too long for this KV pool)','e');continue}
+  if(need>L.blocks-usedBlocks(S,C)-wm){ if(!S.blockedKV){S.blockedKV=true;ev('scheduler: req#'+r.id+' waits, needs '+need+' KV blocks but only '+Math.max(0,L.blocks-usedBlocks(S,C))+' are free (vllm:num_requests_waiting rises)','w')} S.noFit=true;return}
+  S.waiting.shift();S.blockedKV=false;
+  if(r.gen===0&&S.t-r.arr>1000)S.lastLong=S.t;
+  if(useSh&&!S.shared)S.shared={tok:sh};
+  r.sh=sh;r.useSh=useSh;
+  r.pl=r.prompt-(useSh&&hit?sh:0)+r.gen;
+  r.blocks=ceilB(priv(r));r.adm=S.t;
+  r.hit=hit;
+  S.running.push(r);
+ }
+ S.noFit=false;
+}
+function pct(a,q){
+ if(!a.length)return null;var b=a.slice().sort(function(x,y){return x-y});
+ return b[Math.min(b.length-1,Math.floor(q*b.length))];
+}
+function wpct(steps,q){
+ if(!steps.length)return null;var b=steps.slice().sort(function(x,y){return x.ms-y.ms}),tot=0,i;
+ for(i=0;i<b.length;i++)tot+=b[i].n;if(!tot)return null;
+ var acc=0;for(i=0;i<b.length;i++){acc+=b[i].n;if(acc>=q*tot)return b[i].ms}
+ return b[b.length-1].ms;
+}
+function step(S,C,ev,onTok){
+ var L=S.L;admit(S,C,ev);
+ var n=S.running.length;
+ if(!n){S.nextStep=S.t+10;return}
+ var budget=CHUNK,pf=0,i,r;
+ for(i=0;i<n;i++){r=S.running[i];if(r.pl>0&&budget>0){var k=Math.min(budget,r.pl);r.pl-=k;budget-=k;pf+=k}}
+ var dec=[],ctx=0;
+ for(i=0;i<n;i++){r=S.running[i];if(r.pl===0){dec.push(r);ctx+=r.prompt+r.gen}}
+ var mem=(L.W+ctx*L.kvTok/1e9)/L.bw*1000,comp=dec.length*2*L.P/(L.tf*0.4),pfMs=pf*2*L.P/(L.tf*0.5);
+ var ms=3+Math.max(mem,comp)+0.25*n+pfMs,end=S.t+ms;
+ S.nextStep=end;S.busy.push({t:end,ms:ms,comp:Math.max(comp,0),pf:pfMs,tot:ms});
+ var made=0;
+ for(i=0;i<dec.length;i++){
+  r=dec[i];if(S.running.indexOf(r)<0)continue;
+  r.gen++;made++;
+  if(!r.first){r.first=true;S.ttfts.push({t:end,v:end-r.arr})}
+  var need=ceilB(priv(r));
+  while(need>r.blocks){
+   if(usedBlocks(S,C)<L.blocks){r.blocks++;continue}
+   var v=null,j;for(j=S.running.length-1;j>=0;j--){if(S.running[j]!==r){v=S.running[j];break}}
+   if(!v){r.blocks=need;break}
+   S.running.splice(S.running.indexOf(v),1);v.blocks=0;v.pre++;S.preempts++;
+   S.waiting.unshift(v);
+   if(S.t-S.lastPre>1000){S.lastPre=S.t;ev('scheduler: KV pool full, preempted req#'+v.id+' (recompute later), '+S.preempts+' preemptions so far','w')}
+  }
+  if(r.gen>=r.out){
+   var ix=S.running.indexOf(r);if(ix>=0)S.running.splice(ix,1);r.blocks=0;S.done++;
+  }
+ }
+ if(dec.length){S.steps.push({t:end,ms:ms,n:dec.length});S.toks.push({t:end,n:made})}
+}
+function prune(S){
+ var lim=S.t-30000;
+ while(S.steps.length&&S.steps[0].t<lim)S.steps.shift();
+ while(S.toks.length&&S.toks[0].t<S.t-10000)S.toks.shift();
+ while(S.ttfts.length&&S.ttfts[0].t<lim)S.ttfts.shift();
+ while(S.busy.length&&S.busy[0].t<S.t-10000)S.busy.shift();
+ if(S.steps.length>400)S.steps.splice(0,S.steps.length-400);
+}
+function metrics(S,C){
+ var L=S.L,span=Math.min(10000,Math.max(1000,S.since)),tk=0,i,b=0,cp=0;
+ for(i=0;i<S.toks.length;i++)tk+=S.toks[i].n;
+ for(i=0;i<S.busy.length;i++){b+=S.busy[i].ms;cp+=Math.min(S.busy[i].comp,S.busy[i].ms)}
+ var tt=S.ttfts.map(function(x){return x.v});
+ return {running:S.running.length,waiting:S.waiting.length,kv:L.blocks?usedBlocks(S,C)/L.blocks:0,
+  util:Math.min(1,b/span),compute:b?Math.min(1,cp/b):0,thr:tk/(span/1000),
+  ttft50:pct(tt,0.5),ttft95:pct(tt,0.95),itl95:wpct(S.steps,0.95)};
+}
+/*ENDMODEL*/
+var $=function(id){return document.getElementById(id)};
+var seed=(function(){var m=/seed=(\d+)/.exec(location.hash);return m?+m[1]:Math.floor(Math.random()*1e9)})();
+var C,S,paused=false,timer=null,pts=[],win=null,CH,F;
+var SC2={gpu:24,preset:'small',prec:'fp16',util:0.9,seqs:9,rate:1,prompt:4,out:3,prefix:false};
+function cp(o){return JSON.parse(JSON.stringify(o))}
+/* ---------- logging ---------- */
+function log(msg,cls){
+ var e=$('events'),d=document.createElement('div');
+ d.innerHTML='<span style="color:#5d7199">['+((S?S.t:0)/1000).toFixed(1).padStart(5,' ')+'s]</span> '+(cls?'<span class="'+cls+'">'+msg+'</span>':msg);
+ e.appendChild(d);while(e.children.length>260)e.removeChild(e.firstChild);e.scrollTop=e.scrollHeight;
+}
+/* ---------- server lifecycle ---------- */
+function startServer(why){
+ var L=layout(C);
+ S=freshS(seed+(S?S.reqN:0)+7,L);
+ win=null;
+ log((why||'server start')+': '+PRESETS[C.preset].n+', '+C.prec+', '+C.gpu+' GB GPU, gpu_memory_utilization '+C.util.toFixed(2),'a');
+ if(L.failed){log(L.failed.msg,'e')}
+ else{
+  log('weights '+L.W.toFixed(1)+' GB, KV pool '+L.pool.toFixed(1)+' GB = '+L.blocks+' blocks of '+BLK+' tokens ('+(L.blocks*BLK)+' tokens), vllm:cache_config_info reports num_gpu_blocks='+L.blocks);
+  S.nextArr=exp1(S,C.rate);
+ }
+ failTrack(why);
+}
+function restartCtl(which){
+ var prev=lastCfgKey;
+ pts=[];
+ startServer('server restarted after '+which+' change');render();
+}
+var lastCfgKey='';
+function clearPlot(why){if(pts.length)log('plot cleared: '+why,'p');pts=[];win=null;render()}
+/* ---------- challenge ---------- */
+function chFresh(){return{step:0,done:[false,false,false],pred:[null,null,null],s2:{fill:null,hold:0},success:false}}
+var STEPS=[
+ {title:'Step 1',q:'You raise max concurrent sequences from 16 to 64 on a saturated GPU. What happens?',
+  opts:['Throughput rises and every stream slows down','Throughput rises and ITL stays the same','Both throughput and ITL fall, because the work is shared'],ok:0,
+  explain:'Each decode step reads the weights once for the whole batch, so a bigger batch makes more tokens per second. But the step also reads every sequence\'s KV and carries per-sequence overhead, so each stream waits longer between tokens.',
+  task:'Arrivals are high enough to keep the GPU busy. Try at least three values of max concurrent sequences and wait about 9 s of sim time at each, until a point lands on the plot. Include one point to the right of the 40 ms SLO line. Then set concurrency to the point with the highest throughput that stays left of the line.'},
+ {title:'Step 2',q:'The KV pool is full and requests wait. You lower max concurrent sequences. Does the waiting queue clear?',
+  opts:['Yes, fewer sequences use less memory','Yes, but only after a restart','No, the wait only moves to the concurrency limit'],ok:2,
+  explain:'The pool holds the same contexts either way. A lower limit just stops admitting sooner, so the same requests wait, now behind max_num_seqs instead of behind memory. Memory per request has to shrink: shorter contexts, shared prefix blocks, or smaller weights.',
+  task:'Use "Load this traffic" below (24 GB card, prompt 2048, 1 arrival/s). Wait until waiting is above 0 while vllm:kv_cache_usage_perc reads 0.95 or more and running is below the concurrency limit. Then clear the queue without a bigger GPU and without lowering arrivals: shorter prompt or output, prefix sharing, or lower precision. Lowering concurrency will not drain it.'},
+ {title:'Step 3',q:'You pick the large 70B model at fp16 on an 80 GB card. What happens at load?',
+  opts:['The server refuses to load, because weights alone exceed the memory limit','It loads and spills the extra weights to CPU memory','It loads, then fails on the first long prompt'],ok:0,
+  explain:'The weights must sit in GPU memory before any KV block exists. 70B at 2 bytes is 140 GB, more than the card, so the load fails. Smaller weights (lower precision or a smaller model) or a bigger card fix it.',
+  task:'Pick a model and card that cannot fit, for example medium at fp16 on 48 GB (64 GB of weights, 43 GB limit). Read the error in the memory panel. Fix it with one control, then break it again and fix it a different way (precision, model preset, GPU memory or utilisation).'}
+];
+function renderCh(){
+ var el=$('chBody'),dots=$('dots'),i;
+ dots.innerHTML='';
+ for(i=0;i<3;i++){var d=document.createElement('span');d.className='dot'+(CH.done[i]?' done':(i===CH.step&&!CH.success?' cur':''));dots.appendChild(d)}
+ $('challenge').className=CH.success?'success':'';
+ if(CH.success){el.innerHTML='<b class="t">TRY THIS complete.</b> More concurrency buys throughput and costs inter-token latency, so the best setting is the highest one under your SLO. When the KV pool is the limit, the fix is less memory per request, and a lower concurrency cap only moves the queue. Weights must fit before any KV exists.';return}
+ var s=STEPS[CH.step],p=CH.pred[CH.step],h='<b class="t">TRY THIS '+s.title+' of 3.</b> ';
+ if(p===null){
+  h+=s.q+'<div id="chPred">';
+  s.opts.forEach(function(o,k){h+='<button data-p="'+k+'" title="Predict before you try it. Your pick is logged and checked when the step completes">'+o+'</button>'});
+  h+='<button class="skip" data-p="skip" title="Skip the prediction and show the task">skip</button></div>';
+ }else{
+  h+=(p!=='skip'?'<span style="color:var(--mut)">(you predicted: '+s.opts[p]+')</span> ':'')+s.task;
+  if(CH.step===1)h+=' <button id="loadS2" title="Set the GPU, model, prompt, output, arrivals and concurrency for this step">Load this traffic</button>';
+  h+='<div id="chProg"></div>';
+ }
+ el.innerHTML=h;
+ var bs=el.querySelectorAll('[data-p]');
+ for(i=0;i<bs.length;i++)bs[i].onclick=function(e){predict(e.currentTarget.getAttribute('data-p'))};
+ if($('loadS2'))$('loadS2').onclick=loadS2;
+ progress();
+}
+function predict(k){
+ if(CH.success)return;
+ CH.pred[CH.step]=(k==='skip')?'skip':+k;
+ if(k!=='skip')log('prediction logged: "'+STEPS[CH.step].opts[+k]+'"','p');
+ renderCh();
+}
+function loadS2(){
+ var o=cp(SC2);Object.keys(o).forEach(function(k){C[k]=o[k]});
+ syncCtl();pts=[];win=null;startServer('scenario loaded');render();
+}
+function completeStep(){
+ var s=STEPS[CH.step],p=CH.pred[CH.step];
+ CH.done[CH.step]=true;
+ var v=(p===null||p==='skip')?'no prediction made':(p===s.ok?'your prediction was right':'your prediction was not right');
+ log('step '+(CH.step+1)+' done ('+v+'). '+s.explain,'p');
+ if(CH.step===2){CH.success=true;log('TRY THIS complete','a')}
+ else{CH.step++;if(CH.step===2)F={active:!!S.L.failed,fixes:[]}}
+ renderCh();
+}
+function bestUnder(){
+ var b=null;pts.forEach(function(p){if(p.itl<=SLO&&(!b||p.thr>b.thr))b=p});return b;
+}
+function progress(){
+ var el=$('chProg');if(!el||CH.success)return;var t='';
+ if(CH.step===0){var b=bestUnder(),over=pts.filter(function(p){return p.itl>SLO}).length;
+  t='points '+pts.length+' (need 3), over SLO '+over+' (need 1), best under SLO: '+(b?b.seqs+' seqs at '+Math.round(b.thr)+' tok/s':'none yet')+(win?', measuring '+SEQS[C.seqs]+' seqs...':'')}
+ else if(CH.step===1){t=CH.s2.fill?'pool filled with a queue at kv '+CH.s2.fill.kv.toFixed(2)+'. Now drain it: no new request may wait longer than 1 s for 60 s of sim time':'waiting for: queue above 0, kv about 1.00, running below the limit'}
+ else{t='failures fixed by different controls: '+(F.fixes.length?F.fixes.join(', '):'none yet')+(S.L.failed?' (server is down now)':'')}
+ el.textContent=t;
+}
+function failTrack(why){
+ if(!CH||CH.success||CH.step!==2)return;
+ if(S.L.failed){if(!F.active){F.active=true;log('step 3: load failed, now fix it with one control','p')}}
+ else if(F.active){
+  F.active=false;var k=changed;if(k&&F.fixes.indexOf(k)<0){F.fixes.push(k);if(F.fixes.length>=2){completeStep();return}}
+  else log('step 3: that is the same control as before, use a different one','w');
+ }
+}
+var changed='';
+function checkChallenge(){
+ if(CH.success||S.L.failed)return;
+ var m=metrics(S,C);
+ if(CH.step===0){
+  var b=bestUnder(),over=pts.filter(function(p){return p.itl>SLO}).length;
+  if(pts.length>=3&&over>=1&&b&&b.seqs===SEQS[C.seqs])completeStep();
+ }else if(CH.step===1){
+  var s2=CH.s2;
+  if(!s2.fill){
+   if(m.waiting>0&&m.kv>=0.95&&m.running<SEQS[C.seqs]&&S.since>=8000){s2.hold+=TICK;if(s2.hold>=2000){s2.fill={kv:m.kv,rate:C.rate,gpu:C.gpu,cfg:cp(C)};s2.hold=0;log('step 2: pool full, '+m.waiting+' requests waiting at kv_cache_usage '+m.kv.toFixed(2)+' with '+m.running+' running below the limit of '+SEQS[C.seqs],'w')}}
+   else s2.hold=0;
+  }else{
+   var h0=S.waiting[0];if(h0&&h0.gen===0&&S.t-h0.arr>1000)S.lastLong=S.t;
+   if(S.since>=60000&&S.t-S.lastLong>=60000){
+    s2.hold=60000;
+    {
+     var f=s2.fill.cfg,why=[];
+     if(C.rate<f.rate||C.gpu>f.gpu){if(!s2.warned){s2.warned=true;log('queue cleared, but arrivals were lowered or the GPU got bigger: that does not count, restore them','w')}s2.hold=0;return}
+     if(PROMPTS[C.prompt]<PROMPTS[f.prompt])why.push('shorter prompt');
+     if(OUTS[C.out]<OUTS[f.out])why.push('shorter output');
+     if(C.prefix&&!f.prefix)why.push('prefix sharing');
+     if(PREC[C.prec].b<PREC[f.prec].b)why.push('lower precision');
+     if(PRESETS[C.preset].P<PRESETS[f.preset].P)why.push('smaller model');
+     if(C.util>f.util)why.push('higher memory utilisation');
+     if(!why.length){s2.hold=0;return}
+     log('queue drained: no new request waited over 1 s for 60 s after '+why.join(' + ')+' at the same arrival rate','a');completeStep();
+    }
+   }
+  }
+ }
+}
+/* ---------- plot window ---------- */
+function winTick(){
+ if(S.L.failed)return;
+ if(!win){win={seqs:SEQS[C.seqs],t0:S.t,tok:0,steps:[],tk0:null};}
+ var el=S.t-win.t0;
+ if(el<3000)return;
+ // collect samples after warm-up
+ if(win.tk0===null){win.tk0=S.t;win.base=S.toks.length?0:0;win.cnt=0}
+ if(el>=9000){
+  var from=win.tk0,tk=0,i,st=[];
+  for(i=0;i<S.toks.length;i++)if(S.toks[i].t>=from)tk+=S.toks[i].n;
+  for(i=0;i<S.steps.length;i++)if(S.steps[i].t>=from)st.push(S.steps[i]);
+  var itl=wpct(st,0.95),thr=tk/((S.t-from)/1000);
+  if(itl!==null){
+   pts=pts.filter(function(p){return p.seqs!==win.seqs});
+   pts.push({seqs:win.seqs,thr:thr,itl:itl});
+   log('sweep point: max_num_seqs='+win.seqs+' -> '+Math.round(thr)+' tok/s, ITL p95 '+itl.toFixed(1)+' ms '+(itl>SLO?'(over the '+SLO+' ms SLO)':'(within the SLO)'),itl>SLO?'w':'a');
+  }
+  win=null;
+ }
+}
+/* ---------- time ---------- */
+function advance(){
+ var end=S.t+TICK,guard=0;
+ if(S.L.failed){S.t=end;return}
+ for(;;){
+  var nx=Math.min(S.nextArr,S.nextStep);if(nx>end||guard++>5000)break;
+  S.t=nx;
+  if(S.nextArr<=S.nextStep){S.waiting.push(newReq(S,C));S.nextArr=S.t+exp1(S,C.rate)}
+  else step(S,C,log);
+ }
+ S.t=end;S.since+=TICK;
+ prune(S);
+ if(S.t-S.lastMet>=5000&&S.t>0){S.lastMet=S.t;var m=metrics(S,C);log('metrics: vllm:num_requests_running='+m.running+' vllm:num_requests_waiting='+m.waiting+' vllm:kv_cache_usage_perc='+m.kv.toFixed(2)+' gen '+Math.round(m.thr)+' tok/s')}
+ winTick();
+ checkChallenge();
+}
+function tick(n){for(var i=0;i<(n||1);i++)advance();render()}
+/* ---------- render ---------- */
+function f1(x,u){return x===null||x===undefined?'-':x.toFixed(x>=100?0:1)+(u||'')}
+function render(){
+ $('clock').textContent='t='+(S.t/1000).toFixed(1)+'s';
+ $('pauseBtn').textContent=paused?'Resume':'Pause';
+ var L=S.L,m=metrics(S,C),mb=$('memBar'),leg=$('memLeg'),er=$('memErr');
+ var tot=L.total,usedGB=L.pool*m.kv,h='';
+ if(L.failed&&L.failed.kind==='weights'){
+  var wpc=Math.min(100,L.W/tot*100);
+  h='<div class="sbad" style="width:'+wpc+'%"></div><div class="so" style="width:'+(100-wpc)+'%"></div>';
+ }else{
+  h='<div class="sw" style="width:'+(L.W/tot*100)+'%"></div><div class="su" style="width:'+(usedGB/tot*100)+'%"></div><div class="sf" style="width:'+((L.pool-usedGB)/tot*100)+'%"></div><div class="so" style="width:'+((tot-L.limit)/tot*100)+'%"></div>';
+ }
+ h+='<div id="memLimit" style="left:'+(L.limit/tot*100)+'%"></div>';
+ mb.innerHTML=h;
+ leg.innerHTML='<span><i class="'+(L.failed&&L.failed.kind==='weights'?'sbad':'sw')+'"></i>weights '+L.W.toFixed(1)+' GB</span>'+
+  '<span><i class="su"></i>KV used '+usedGB.toFixed(1)+' GB</span><span><i class="sf"></i>KV pool '+L.pool.toFixed(1)+' GB</span>'+
+  '<span><i class="so"></i>outside limit '+(tot-L.limit).toFixed(1)+' GB</span><span>card '+tot+' GB, limit '+L.limit.toFixed(1)+' GB (yellow mark)</span>';
+ if(L.failed){er.style.display='block';er.textContent=L.failed.msg}else{er.style.display='none'}
+ var d=L.failed;
+ var cards=[
+  ['vllm:num_requests_running',d?'-':m.running,'of '+SEQS[C.seqs]+' allowed',''],
+  ['vllm:num_requests_waiting',d?'-':m.waiting,S.blockedKV?'blocked by KV memory':(S.blockedSeq?'blocked by max_num_seqs':'not blocked'),m.waiting>0?'warm':''],
+  ['vllm:kv_cache_usage_perc',d?'-':m.kv.toFixed(2),d?'':(m.kv*100).toFixed(0)+'% of '+L.blocks+' blocks',m.kv>=0.97?'hot':(m.kv>=0.85?'warm':'')],
+  ['GPU utilisation',d?'-':(m.util*100).toFixed(0)+'%','compute use '+(d?'-':(m.compute*100).toFixed(0)+'%')+' of peak',''],
+  ['vllm:time_to_first_token_seconds',d?'-':(m.ttft50===null?'-':(m.ttft50/1000).toFixed(2)+' s'),'TTFT p50 (median)',''],
+  ['vllm:time_to_first_token_seconds',d?'-':(m.ttft95===null?'-':(m.ttft95/1000).toFixed(2)+' s'),'TTFT p95 (tail)',m.ttft95>5000?'hot':''],
+  ['vllm:inter_token_latency_seconds',d?'-':(m.itl95===null?'-':m.itl95.toFixed(1)+' ms'),'ITL p95, SLO '+SLO+' ms',m.itl95>SLO?'hot':''],
+  ['vllm:generation_tokens_total',d?'-':Math.round(m.thr)+' tok/s','rate, preemptions '+S.preempts,'']
+ ];
+ $('cards').innerHTML=cards.map(function(c){return '<div class="card '+c[3]+'"><div class="k" title="">'+c[0]+'</div><b>'+c[1]+'</b><small>'+c[2]+'</small></div>'}).join('');
+ renderPlot(m);
+ progress();
+}
+function renderPlot(m){
+ var W=400,H=230,l=34,r=10,t=10,b=28,all=pts.slice(),cur=(!S.L.failed&&m.itl95!==null&&win)?{seqs:SEQS[C.seqs],thr:m.thr,itl:m.itl95,live:true}:null;
+ if(cur)all.push(cur);
+ var mx=Math.max(80,SLO*1.6),my=100,i;
+ all.forEach(function(p){mx=Math.max(mx,p.itl*1.15);my=Math.max(my,p.thr*1.15)});
+ function X(v){return l+v/mx*(W-l-r)}function Y(v){return H-b-v/my*(H-t-b)}
+ var s='<line x1="'+l+'" y1="'+(H-b)+'" x2="'+(W-r)+'" y2="'+(H-b)+'" stroke="#25365a"/><line x1="'+l+'" y1="'+t+'" x2="'+l+'" y2="'+(H-b)+'" stroke="#25365a"/>';
+ for(i=0;i<=4;i++){var yv=my*i/4,xv=mx*i/4;
+  s+='<text x="'+(l-3)+'" y="'+(Y(yv)+3)+'" text-anchor="end">'+Math.round(yv)+'</text><line x1="'+l+'" y1="'+Y(yv)+'" x2="'+(W-r)+'" y2="'+Y(yv)+'" stroke="#1a2a48"/>';
+  s+='<text x="'+X(xv)+'" y="'+(H-b+11)+'" text-anchor="middle">'+Math.round(xv)+'</text>';}
+ s+='<text x="'+((l+W-r)/2)+'" y="'+(H-3)+'" text-anchor="middle">ITL p95 (ms)</text><text x="8" y="'+((t+H-b)/2)+'" transform="rotate(-90 8 '+((t+H-b)/2)+')" text-anchor="middle">tokens/s</text>';
+ s+='<rect x="'+X(SLO)+'" y="'+t+'" width="'+(W-r-X(SLO))+'" height="'+(H-b-t)+'" fill="#ff6b6b" opacity=".08"/><line x1="'+X(SLO)+'" y1="'+t+'" x2="'+X(SLO)+'" y2="'+(H-b)+'" stroke="#ff6b6b" stroke-dasharray="4 3"/><text x="'+(X(SLO)+3)+'" y="'+(t+9)+'" style="fill:#ff6b6b">SLO '+SLO+' ms</text>';
+ var sorted=pts.slice().sort(function(a,b){return a.itl-b.itl});
+ if(sorted.length>1)s+='<polyline fill="none" stroke="#4fa3ff" stroke-width="1" opacity=".6" points="'+sorted.map(function(p){return X(p.itl)+','+Y(p.thr)}).join(' ')+'"/>';
+ var bu=bestUnder();
+ all.forEach(function(p){
+  var col=p.live?'none':(p.itl>SLO?'#ff6b6b':'#3ecf8e');
+  s+='<g class="pt"><circle cx="'+X(p.itl)+'" cy="'+Y(p.thr)+'" r="'+(bu&&p===bu?5:3.6)+'" fill="'+col+'" stroke="'+(p.live?'#b48cff':col)+'" stroke-width="1.5"/><text x="'+(X(p.itl)+6)+'" y="'+(Y(p.thr)-5)+'">'+p.seqs+(p.live?' (measuring)':'')+'</text></g>';
+ });
+ $('plot').innerHTML=s;
+}
+/* ---------- controls ---------- */
+function fill(sel,obj,lab){var h='';Object.keys(obj).forEach(function(k){h+='<option value="'+k+'">'+lab(k)+'</option>'});$(sel).innerHTML=h}
+function syncCtl(){
+ $('preset').value=C.preset;$('prec').value=C.prec;$('gpu').value=C.gpu;
+ $('util').value=C.util;$('v_util').textContent=C.util.toFixed(2);
+ $('seqs').value=C.seqs;$('v_seqs').textContent=SEQS[C.seqs];
+ $('rate').value=C.rate;$('v_rate').textContent=C.rate;
+ $('prompt').value=C.prompt;$('v_prompt').textContent=PROMPTS[C.prompt];
+ $('out').value=C.out;$('v_out').textContent=OUTS[C.out];
+ $('prefix').checked=C.prefix;
+}
+function wire(){
+ fill('preset',PRESETS,function(k){return PRESETS[k].n});
+ fill('prec',PREC,function(k){return PREC[k].n});
+ fill('gpu',GPUS,function(k){return k+' GB'});
+ $('preset').onchange=function(){changed='model preset';C.preset=this.value;restartCtl('model')};
+ $('prec').onchange=function(){changed='precision';C.prec=this.value;restartCtl('precision')};
+ $('gpu').onchange=function(){changed='GPU memory';C.gpu=+this.value;restartCtl('GPU')};
+ $('util').oninput=function(){$('v_util').textContent=(+this.value).toFixed(2)};
+ $('util').onchange=function(){changed='memory utilisation';C.util=+this.value;$('v_util').textContent=C.util.toFixed(2);restartCtl('gpu_memory_utilization')};
+ $('seqs').oninput=function(){
+  C.seqs=+this.value;$('v_seqs').textContent=SEQS[C.seqs];win=null;
+  log('max_num_seqs = '+SEQS[C.seqs]+' (new measurement window started)');render();
+ };
+ $('rate').oninput=function(){C.rate=+this.value;$('v_rate').textContent=C.rate;
+  if(!S.L.failed){S.nextArr=S.t+exp1(S,C.rate)}
+  clearPlot('arrival rate changed')};
+ $('rate').onchange=function(){log('arrival rate = '+C.rate+' req/s')};
+ $('prompt').oninput=function(){C.prompt=+this.value;$('v_prompt').textContent=PROMPTS[C.prompt];clearPlot('prompt length changed')};
+ $('prompt').onchange=function(){log('new requests carry about '+PROMPTS[C.prompt]+' prompt tokens')};
+ $('out').oninput=function(){C.out=+this.value;$('v_out').textContent=OUTS[C.out];clearPlot('output length changed')};
+ $('out').onchange=function(){log('new requests generate about '+OUTS[C.out]+' tokens')};
+ $('prefix').onchange=function(){C.prefix=this.checked;clearPlot('prefix sharing changed');log('prefix sharing '+(C.prefix?'on: shared blocks are stored once and their prefill is skipped after the first request':'off'),'a')};
+ $('pauseBtn').onclick=function(){paused=!paused;render()};
+ $('reset').onclick=doReset;
+}
+function doReset(){
+ C=cp(DEF);syncCtl();CH=chFresh();F={active:false,fixes:[]};pts=[];win=null;paused=false;changed='';
+ $('events').innerHTML='';S=null;
+ startServer('server start');renderCh();render();
+}
+C=cp(DEF);CH=chFresh();F={active:false,fixes:[]};
+wire();syncCtl();startServer('server start');renderCh();render();
+timer=setInterval(function(){if(!paused)tick(SPEED)},TICK);
+window.__sim={
+ tick:tick,predict:predict,loadS2:loadS2,
+ stop:function(){clearInterval(timer);timer=null},
+ state:function(){var m=metrics(S,C);return{t:S.t,cfg:cp(C),m:m,pts:cp(pts),failed:S.L.failed,L:{W:S.L.W,limit:S.L.limit,pool:S.L.pool,blocks:S.L.blocks},step:CH.step,done:CH.done.slice(),success:CH.success,preempts:S.preempts,rejected:S.rejected,fill:CH.s2.fill,fixes:F.fixes.slice(),blockedKV:S.blockedKV,blockedSeq:S.blockedSeq,SLO:SLO,paused:paused,win:!!win}},
+ SEQS:SEQS,PROMPTS:PROMPTS,OUTS:OUTS,SC2:SC2
+};
+})();
+</script>
+</body>
+</html>

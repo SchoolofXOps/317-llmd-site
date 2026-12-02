@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prefix Cache Routing Playground</title>
+<style>
+:root{--bg:#0b1220;--panel:#111b30;--panel2:#16233f;--line:#25365a;--tx:#dbe6fb;--mut:#8da2c8;--acc:#4fa3ff;--acc2:#b48cff;--ok:#3ecf8e;--warn:#f5b84a;--bad:#ff6b6b}
+*{box-sizing:border-box}
+html{font-size:clamp(10.5px,0.4vw + 9.1px,16px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;font-size:1rem}
+#app{height:100%;display:flex;flex-direction:column;gap:.4rem;padding:.5rem .6rem}
+header{display:flex;align-items:center;gap:.8rem;flex:0 0 auto}
+header h1{font-size:1.1rem;margin:0;font-weight:650}
+header .sub{color:var(--mut);font-size:.8rem}
+#clock{margin-left:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--mut);cursor:default}
+button,input,select,label.ctl{cursor:pointer}
+button{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:.4rem;padding:.3rem .7rem;font-size:.85rem}
+button:hover{border-color:var(--acc);background:#1b2c52}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.send{width:100%;text-align:left;display:flex;justify-content:space-between;gap:.4rem;font-size:.8rem;padding:.3rem .5rem}
+.send small{color:var(--mut);font-family:ui-monospace,Menlo,monospace;font-size:.68rem;white-space:nowrap}
+.evict{flex:1;font-size:.76rem;padding:.25rem .3rem;border-color:#6a3a3a}
+.evict:hover{border-color:var(--bad);background:#3a1c24}
+#restartBtn{border-color:var(--warn);width:100%}
+#restartBtn:hover{background:#2a2410}
+#challenge{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-left:.3rem solid var(--acc2);border-radius:.4rem;padding:.4rem .6rem;display:flex;gap:.7rem;align-items:flex-start}
+#challenge.success{border-left-color:var(--ok);background:#0f2a22}
+#dots{display:flex;gap:.3rem;padding-top:.2rem;cursor:default}
+.dot{width:.7rem;height:.7rem;border-radius:50%;border:2px solid var(--line);background:transparent}
+.dot.cur{border-color:var(--acc2);box-shadow:0 0 0 2px #b48cff44}
+.dot.done{background:var(--ok);border-color:var(--ok)}
+#chBody{flex:1;font-size:.88rem;line-height:1.35;cursor:default}
+#chBody b.t{color:var(--acc2)}
+#challenge.success #chBody b.t{color:var(--ok)}
+#chPred{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.3rem;align-items:center}
+#chPred button{font-size:.8rem;padding:.2rem .55rem}
+#chPred .skip{background:transparent;border-style:dashed;color:var(--mut)}
+#main{flex:1;min-height:0;display:grid;grid-template-columns:clamp(220px,19.5rem,340px) 1fr;gap:.5rem}
+#ctrls{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.5rem .6rem;overflow:auto;display:flex;flex-direction:column;gap:.4rem}
+#ctrls h2,#right h2{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:.2rem 0 .1rem;font-weight:600}
+.row{display:flex;align-items:center;gap:.4rem;font-size:.82rem}
+.row label{display:flex;align-items:center;gap:.35rem}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--acc)}
+.row .v{min-width:4.6rem;text-align:right;font-family:ui-monospace,Menlo,monospace;color:var(--acc);font-size:.76rem;cursor:default}
+.pk{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem}
+.pk label{display:flex;gap:.35rem;align-items:center;border:1px solid transparent;border-radius:.3rem;padding:.1rem .25rem}
+.pk label:hover{border-color:var(--line);background:var(--panel2)}
+.pk code{font-family:ui-monospace,Menlo,monospace;font-size:.72rem;color:var(--mut)}
+.chk{border:1px solid var(--line);border-radius:.35rem;padding:.25rem .4rem;background:var(--panel2);font-size:.8rem}
+.chk:hover{border-color:#3a5385}
+#right{min-width:0;min-height:0;display:flex;flex-direction:column;gap:.45rem;overflow:auto}
+#pods{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem;cursor:default}
+#pods *{cursor:default}
+.pod{background:var(--panel);border:2px solid var(--line);border-radius:.4rem;padding:.35rem .45rem;font-size:.78rem;min-width:0}
+.pod.win{border-color:var(--ok);box-shadow:0 0 0 2px #3ecf8e33}
+.pod .hd{display:flex;justify-content:space-between;font-weight:650;font-size:.85rem;gap:.3rem}
+.pod .hd .has{color:var(--mut);font-size:.7rem;font-weight:500;font-family:ui-monospace,Menlo,monospace}
+.pod .hd .busy{color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(16,1fr);gap:1px;margin:.25rem 0}
+.c{height:clamp(.6rem,1.15vw,1rem);font-size:.55rem;line-height:clamp(.6rem,1.15vw,1rem);text-align:center;color:#06101f;font-weight:700;border-radius:2px;overflow:hidden}
+.c.e{border:1px dashed #2c3f66;background:transparent}
+.c.q{background:#0a1020;border:1px solid #5d7199;color:#9fb4dc;font-weight:500}
+.f-A{background:repeating-linear-gradient(45deg,#e8eefb 0 2px,#7d8db3 2px 4px)}
+.f-B{background:radial-gradient(#26324f 22%,transparent 24%) 0 0/4px 4px,#a9b6d4}
+.f-C{background:repeating-linear-gradient(0deg,#3f5078 0 2px,#8fa0c4 2px 3px),repeating-linear-gradient(90deg,#3f5078 0 2px,transparent 2px 4px);color:#fff}
+.f-D{background:repeating-linear-gradient(0deg,#cdd6ea 0 2px,#5f6f95 2px 4px)}
+.lg{display:flex;flex-wrap:wrap;gap:.5rem;font-size:.7rem;color:var(--mut);align-items:center}
+.lg .c{display:inline-block;width:1rem;height:.9rem;line-height:.9rem}
+.lbl{display:flex;justify-content:space-between;color:var(--mut);font-size:.7rem}
+.lbl b{color:var(--tx);font-family:ui-monospace,Menlo,monospace;font-weight:500}
+#mid{flex:0 0 auto;display:grid;grid-template-columns:1.35fr 1fr;gap:.45rem}
+#scoreWrap,#idxWrap,#stats,#evWrap{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .5rem;cursor:default;min-width:0}
+#scoreWrap *,#idxWrap *,#stats *{cursor:default}
+#reqLine{font-size:.78rem;color:var(--mut);margin-bottom:.25rem;line-height:1.35}
+#reqLine b{color:var(--tx)}
+#strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(.9rem,1fr));gap:1px;margin:.2rem 0}
+#strip .c.hit{outline:2px solid var(--ok);outline-offset:-1px}
+#strip .c.miss{opacity:.45}
+.tt{display:flex;height:.8rem;border-radius:.3rem;overflow:hidden;background:#0a1020;margin:.2rem 0;font-size:.62rem}
+.tt i{display:block;height:100%;font-style:normal;text-align:center;color:#06101f;overflow:hidden;white-space:nowrap}
+.tt .w{background:var(--warn)}.tt .p{background:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:.74rem}
+th{color:var(--mut);font-weight:600;text-align:left;padding:.15rem .25rem;border-bottom:1px solid var(--line);font-family:ui-monospace,Menlo,monospace;font-size:.66rem}
+td{padding:.2rem .25rem;border-bottom:1px solid #1a2a48;font-family:ui-monospace,Menlo,monospace;vertical-align:top}
+td small{display:block;color:var(--mut);font-size:.64rem}
+tr.win td{background:#12332a}
+tr.win td:first-child{border-left:.2rem solid var(--ok)}
+td.stale{background:#2b1a22;color:#ffb3b3}
+td.unseen{background:#2a2410;color:var(--warn)}
+td.tot{font-weight:700}
+#bottom{flex:1 0 9rem;min-height:9rem;display:grid;grid-template-columns:minmax(13rem,24rem) 1fr;gap:.45rem}
+#stats{overflow:auto}
+.dist{display:grid;grid-template-columns:3.2rem 1fr 4.8rem;gap:.3rem;align-items:center;font-size:.74rem;font-family:ui-monospace,Menlo,monospace;margin:.1rem 0}
+.bar{height:.55rem;background:#0a1020;border-radius:.3rem;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .15s}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:.25rem;margin-top:.35rem}
+.kv div{background:var(--panel2);border-radius:.3rem;padding:.2rem .4rem;font-size:.7rem;color:var(--mut)}
+.kv b{display:block;font-size:.92rem;color:var(--tx);font-family:ui-monospace,Menlo,monospace}
+#evWrap{display:flex;flex-direction:column;min-height:0}
+#events{flex:1;min-height:6rem;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.71rem;line-height:1.35;color:#9fb4dc;background:#080e1b;border-radius:.3rem;padding:.3rem .4rem}
+#events *{cursor:default}
+#events .a{color:var(--ok)}#events .w{color:var(--warn)}#events .p{color:var(--acc2)}#events .b{color:var(--bad)}
+footer{flex:0 0 auto;font-size:.7rem;color:var(--mut);line-height:1.3;cursor:default}
+@media (max-width:620px){
+ body{overflow:auto}
+ #app{height:auto}
+ #main,#bottom,#mid{grid-template-columns:1fr}
+ #pods{grid-template-columns:1fr}
+ #ctrls,#right{overflow:visible}
+ #events{max-height:12rem}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <header>
+  <h1>Prefix cache and cache-aware routing</h1>
+  <span class="sub">what each pod holds, what the router believes</span>
+  <span id="clock" title="Read-only: simulated clock">t=0.0s</span>
+  <button id="pauseBtn" title="Pause or resume the simulated clock and auto traffic">Pause</button>
+  <button id="reset" title="Return every control, pod cache, router index and the challenge to the starting state">Reset</button>
+ </header>
+
+ <div id="challenge">
+  <div id="dots"><span class="dot cur"></span><span class="dot"></span><span class="dot"></span></div>
+  <div id="chBody"></div>
+ </div>
+
+ <div id="main">
+  <div id="ctrls">
+   <h2>Routing mode</h2>
+   <div class="pk" id="modes">
+    <label class="ctl" title="No cache awareness: the router picks a pod at random"><input type="radio" name="mode" value="none" checked> none / random</label>
+    <label class="ctl" title="approx-prefix-cache-producer: the router remembers where it SENT each prefix and never hears from pods"><input type="radio" name="mode" value="approx"> approximate <code>approx-prefix-cache-producer</code></label>
+    <label class="ctl" title="precise-prefix-cache-producer: pods publish block stored and removed events, the router keeps a per-pod index"><input type="radio" name="mode" value="precise"> precise <code>precise-prefix-cache-producer</code></label>
+   </div>
+   <h2>Send a request</h2>
+   <button class="send" id="send_A" title="Send one request: 20 shared blocks of policy text plus a unique question"><span>Policy doc A + question</span><small>20 blocks</small></button>
+   <button class="send" id="send_B" title="Send one request: 16 shared blocks of repo context plus a unique question"><span>Repo context B + question</span><small>16 blocks</small></button>
+   <button class="send" id="send_C" title="Send one request: 12 shared blocks of runbook text plus a unique question"><span>Runbook C + question</span><small>12 blocks</small></button>
+   <button class="send" id="send_D" title="Send one request: 8 shared blocks of chat history plus a unique question"><span>Chat history D + question</span><small>8 blocks</small></button>
+   <div class="chk"><label class="ctl" title="Send a random family about every 1.2 simulated seconds"><input type="checkbox" id="auto"> auto traffic</label></div>
+   <h2>Cache and scoring</h2>
+   <div class="row"><span style="width:4.6rem">capacity</span><input type="range" id="cap" min="16" max="96" step="8" value="64" title="Blocks each pod can hold. The lab uses 64. Lowering it evicts the oldest blocks at once"><span class="v" id="v_cap">64 blocks</span></div>
+   <div class="row"><span style="width:4.6rem">weights</span><input type="range" id="wp" min="0" max="5" step="0.5" value="3" title="Weight of prefix-cache-scorer. The rest of 5 goes to queue-scorer"><span class="v" id="v_wp">prefix 3 / queue 2</span></div>
+   <h2>Break things</h2>
+   <div class="row"><button class="evict" id="evict_0" title="Flush every block on pod-0, as if other traffic filled its cache">Evict pod-0</button><button class="evict" id="evict_1" title="Flush every block on pod-1, as if other traffic filled its cache">Evict pod-1</button><button class="evict" id="evict_2" title="Flush every block on pod-2, as if other traffic filled its cache">Evict pod-2</button></div>
+   <button id="restartBtn" title="Restart the router: its index is forgotten, pods keep their caches">Restart router</button>
+   <div class="chk"><label class="ctl" title="Router and pod tokenize differently, so the router computes block hashes that never match the pods' hashes"><input type="checkbox" id="tok"> break tokenizer (router hashes differ)</label></div>
+   <h2>Pod load</h2>
+   <div class="chk"><label class="ctl" title="Add 8 queued requests to pod-0 (1.6 s of waiting)"><input type="checkbox" id="busy_0"> pod-0 busy</label>
+    <label class="ctl" title="Add 8 queued requests to pod-1 (1.6 s of waiting)"><input type="checkbox" id="busy_1"> pod-1 busy</label>
+    <label class="ctl" title="Add 8 queued requests to pod-2 (1.6 s of waiting)"><input type="checkbox" id="busy_2"> pod-2 busy</label></div>
+  </div>
+
+  <div id="right">
+   <div id="pods"></div>
+   <div class="lg" title="Read-only legend">
+    <span>block patterns:</span>
+    <span><span class="c f-A">A</span> prefix A</span><span><span class="c f-B">B</span> prefix B</span><span><span class="c f-C">C</span> prefix C</span><span><span class="c f-D">D</span> prefix D</span><span><span class="c q">q</span> unique question</span><span><span class="c e"></span> free slot</span>
+    <span>Each row is 16 blocks. Order is LRU: oldest (evicted first) top-left, newest bottom-right.</span>
+   </div>
+   <div id="mid">
+    <div id="scoreWrap">
+     <h2>Last request (read-only)</h2>
+     <div id="reqLine">No request yet. Pick a mode and send a prompt family.</div>
+     <div id="strip"></div>
+     <div id="ttft"></div>
+     <table id="score"></table>
+    </div>
+    <div id="idxWrap">
+     <h2>Router belief vs pod truth (read-only)</h2>
+     <table id="idx"></table>
+     <div id="idxNote" style="font-size:.68rem;color:var(--mut);margin-top:.25rem"></div>
+    </div>
+   </div>
+   <div id="bottom">
+    <div id="stats"></div>
+    <div id="evWrap"><h2>Router and pod log (read-only)</h2><div id="events" aria-live="off"></div></div>
+   </div>
+  </div>
+ </div>
+ <footer>Teaching model of the mechanism. Block size (16 tokens) and default capacity (64 blocks) mirror the lab's configuration, but the timings (200 ms per queued request, 2.5 ms per uncached token) are synthetic and not a prediction for any hardware. The real router has more scorers, filters and index details than shown here.</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+var BLOCK=16,QTOK=12,WAIT_MS=200,PF_MS=2.5,DRAIN=250,BUSYQ=8,AUTO_MS=1200,DT=100,APXCAP=3000;
+var FAMS=[{k:'A',name:'Policy doc A + question',n:20},{k:'B',name:'Repo context B + question',n:16},{k:'C',name:'Runbook C + question',n:12},{k:'D',name:'Chat history D + question',n:8}];
+var MODES={none:'none / random',approx:'approximate',precise:'precise'};
+var DEF={mode:'none',cap:64,wp:3,tok:false,auto:false,busy:[false,false,false]};
+var seed=(function(){var m=/seed=(\d+)/.exec(location.hash);return m?+m[1]:Math.floor(Math.random()*1e9)})();
+var rng,C,S,paused=false,timer=null;
+function mk(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function $(id){return document.getElementById(id)}
+function fam(k){for(var i=0;i<4;i++)if(FAMS[i].k===k)return FAMS[i]}
+function newSets(){return [new Set(),new Set(),new Set()]}
+function fresh(){
+ return {t:0,reqN:0,pods:[0,1,2].map(function(){return{cache:[],q:0}}),idx:newSets(),apx:newSets(),
+  counts:[0,0,0],reqs:0,hits:0,tokTot:0,cachedTot:0,ttfts:[],gap:0,last:null,autoT:0,drainT:0,dirtyPods:true,dirtyAll:true}
+}
+function resetCtl(){C=JSON.parse(JSON.stringify(DEF))}
+function chFresh(){return{step:0,done:[false,false,false],pred:[null,null,null],success:false,streak:0,evA:[false,false,false],legP:false,legA:false,tokSeen:false}}
+var CH=chFresh();
+/* ---------- challenge ---------- */
+var STEPS=[
+ {title:'Step 1',q:'Precise mode, prompt A sent over and over. Where do requests 2 to 5 go?',
+  opts:['Spread over the pods by load','To the pod that already holds A\'s blocks','Always to pod-0'],ok:1,
+  explain:'In precise mode the pod publishes BlockStored events, so the router knows which pod holds A\'s leading blocks and the prefix score pulls requests back there.',
+  task:'Pick precise mode and send "Policy doc A + question" until 5 A-requests in a row report cached tokens above 0. The first one is cold.'},
+ {title:'Step 2',q:'A pod evicts prefix A and stays silent about it to the router. Which mode keeps sending A there?',
+  opts:['Approximate: it only remembers where it sent A','Precise: it never hears about the pod\'s cache'],ok:0,
+  explain:'Approximate mode has no channel from the pods, so its belief outlives the cache. Precise mode receives BlockRemoved, the score on that pod drops to 0 and the request moves.',
+  task:'Do both legs. Precise leg: with A on a pod, press Evict on that pod, then send A in precise mode and see it move away (score 0 on the evicted pod). Approximate leg: switch to approximate, send A until the router has learned a pod, evict that pod, send A again and see cached tokens = 0 on the same pod.'},
+ {title:'Step 3',q:'The router tokenizes differently from the pods. In precise mode, what do you see?',
+  opts:['Requests fail with errors','Scores drop but stay above 0','Every score is 0 and nothing looks broken'],ok:2,
+  explain:'Block hashes are computed from tokens, so different tokens mean different hashes. Events still arrive and pods still cache, but no lookup ever matches, and nothing reports an error.',
+  task:'In precise mode tick "break tokenizer", then send a family that some pod still holds and see every score at 0. Untick it (the router restarts with an empty index), then send fresh traffic: a family no pod holds, then the same family again, until a score is above 0.'}
+];
+function renderCh(){
+ var el=$('chBody'),dots=$('dots'),i;
+ dots.innerHTML='';
+ for(i=0;i<3;i++){var d=document.createElement('span');d.className='dot'+(CH.done[i]?' done':(i===CH.step&&!CH.success?' cur':''));dots.appendChild(d)}
+ $('challenge').className=CH.success?'success':'';
+ if(CH.success){el.innerHTML='<b class="t">TRY THIS complete.</b> The router routes on what it believes, and belief can drift from truth. Precise mode hears evictions, approximate mode does not, and a tokenizer mismatch makes every score 0 while everything looks healthy.';return}
+ var s=STEPS[CH.step],p=CH.pred[CH.step],h='<b class="t">TRY THIS '+s.title+' of 3.</b> ';
+ if(p===null){
+  h+=s.q+'<div id="chPred">';
+  s.opts.forEach(function(o,k){h+='<button data-p="'+k+'" title="Predict before you try it. Your pick is logged and checked when the step completes">'+o+'</button>'});
+  h+='<button class="skip" data-p="skip" title="Skip the prediction and show the task">skip</button></div>';
+ }else{
+  h+=(p!=='skip'?'<span style="color:var(--mut)">(you predicted: '+s.opts[p]+')</span> ':'')+s.task;
+ }
+ el.innerHTML=h;
+ var bs=el.querySelectorAll('[data-p]');
+ for(i=0;i<bs.length;i++)bs[i].onclick=function(e){predict(e.currentTarget.getAttribute('data-p'))};
+}
+function predict(k){
+ if(CH.success)return;
+ CH.pred[CH.step]=(k==='skip')?'skip':+k;
+ if(k!=='skip')log('prediction logged: "'+STEPS[CH.step].opts[+k]+'"','p');
+ renderCh();
+}
+function completeStep(){
+ var s=STEPS[CH.step],p=CH.pred[CH.step];
+ CH.done[CH.step]=true;
+ var v=(p===null||p==='skip')?'no prediction made':('you predicted "'+s.opts[p]+'": '+(p===s.ok?'right':'not right'));
+ log('step '+(CH.step+1)+' done ('+v+'). '+s.explain,'p');
+ if(CH.step===2){CH.success=true;log('TRY THIS complete','a')}
+ else CH.step++;
+ renderCh();
+}
+function afterRequest(L){
+ if(CH.success)return;
+ var isA=L.fam.k==='A';
+ if(CH.step===0){
+  if(C.mode==='precise'&&!C.tok&&isA){if(L.cached>0)CH.streak++;else CH.streak=0}
+  if(CH.streak>=5)completeStep();
+ }else if(CH.step===1){
+  if(isA){
+   var flagged=[0,1,2].filter(function(i){return CH.evA[i]});
+   if(C.mode==='precise'&&!C.tok){
+    var moved=flagged.some(function(i){return L.rows[i].belief===0})&&flagged.indexOf(L.idx)<0;
+    if(moved&&!CH.legP){CH.legP=true;log('precise leg done: the evicted pod scored 0, so A moved to pod-'+L.idx,'p')}
+   }
+   if(C.mode==='approx'&&CH.evA[L.idx]&&L.cached===0&&L.rows[L.idx].belief>0&&!CH.legA){CH.legA=true;log('approximate leg done: the router still believed pod-'+L.idx+' held A, cached_tokens=0','p')}
+  }
+  if(CH.legP&&CH.legA)completeStep();
+ }else if(CH.step===2){
+  if(C.mode==='precise'&&C.tok&&!CH.tokSeen){
+   var allZero=L.rows.every(function(r){return r.belief===0}),held=L.rows.some(function(r){return r.truth>0});
+   if(allZero&&held){CH.tokSeen=true;log('all scores 0 while a pod holds the prefix: the router hashes do not match the pods\' hashes','w')}
+  }else if(C.mode==='precise'&&!C.tok&&CH.tokSeen&&L.rows.some(function(r){return r.belief>0}))completeStep();
+ }
+}
+/* ---------- logging ---------- */
+function log(msg,cls){
+ var e=$('events'),d=document.createElement('div');
+ d.innerHTML='<span style="color:#5d7199">['+(S.t/1000).toFixed(1).padStart(5,' ')+'s]</span> '+(cls?'<span class="'+cls+'">'+msg+'</span>':msg);
+ e.appendChild(d);
+ while(e.childNodes.length>140)e.removeChild(e.firstChild);
+ e.scrollTop=e.scrollHeight;
+}
+/* ---------- model ---------- */
+function has(x,id){return x.has?x.has(id):x.indexOf(id)>=0}
+function lead(x,f){var n=0;while(n<f.n&&has(x,f.k+n))n++;return n}
+function blocksOf(f,n){var a=[],i;for(i=0;i<f.n;i++)a.push(f.k+i);a.push('q'+n);return a}
+function qOf(i){return S.pods[i].q+(C.busy[i]?BUSYQ:0)}
+function minmaxInv(v){var mx=Math.max.apply(0,v),mn=Math.min.apply(0,v);return v.map(function(x){return mx===mn?1:(mx-x)/(mx-mn)})}
+function ttftOf(i,tokens,heldLead){
+ var wait=qOf(i)*WAIT_MS,pre=Math.round((tokens-heldLead*BLOCK)*PF_MS);
+ return{wait:wait,pre:pre,tot:wait+pre}
+}
+function insert(pod,ids){
+ var stored=[],removed=[],i,pos,c=pod.cache;
+ for(i=ids.length-1;i>=0;i--){
+  pos=c.indexOf(ids[i]);
+  if(pos>=0)c.splice(pos,1);else stored.push(ids[i]);
+  c.push(ids[i]);
+ }
+ while(c.length>C.cap)removed.push(c.shift());
+ return{stored:stored,removed:removed};
+}
+function routerHears(i,ev,why){
+ var msg='';
+ if(C.mode==='precise'){
+  ev.stored.forEach(function(id){S.idx[i].add(id)});
+  ev.removed.forEach(function(id){S.idx[i].delete(id)});
+  msg=' <span style="color:#5d7199">(router index updated)</span>';
+ }else msg=' <span style="color:#5d7199">(router not subscribed in '+MODES[C.mode]+' mode: nothing reaches it)</span>';
+ if(ev.stored.length||ev.removed.length)log('kv-events pod-'+i+': '+(ev.stored.length?'BlockStored x'+ev.stored.length:'')+(ev.stored.length&&ev.removed.length?', ':'')+(ev.removed.length?'BlockRemoved x'+ev.removed.length+(why?' ('+why+')':' (lru)'):'')+msg,ev.removed.length?'w':'');
+ else log('kv-events pod-'+i+': none, every block of this request was already cached (no new event is published)');
+}
+function send(k){
+ var f=fam(k),n=++S.reqN,ids=blocksOf(f,n),total=ids.length,tokens=f.n*BLOCK+QTOK,i,rows,idx;
+ var qv=[0,1,2].map(qOf),qs=minmaxInv(qv),wq=5-C.wp;
+ rows=[0,1,2].map(function(p){
+  var truth=lead(S.pods[p].cache,f),belief=0;
+  if(C.mode==='precise')belief=C.tok?0:lead(S.idx[p],f);
+  else if(C.mode==='approx')belief=lead(S.apx[p],f);
+  var ps=C.mode==='none'?0:belief/total,pp=ps*C.wp,qq=C.mode==='none'?0:qs[p]*wq;
+  return{truth:truth,belief:belief,ps:ps,pp:pp,qs:qs[p],qq:qq,tot:pp+qq,q:qv[p],est:ttftOf(p,tokens,truth)};
+ });
+ if(C.mode==='none')idx=Math.floor(rng()*3);
+ else{
+  var best=Math.max.apply(0,rows.map(function(r){return r.tot})),ties=[];
+  rows.forEach(function(r,p){if(r.tot>best-1e-9)ties.push(p)});
+  idx=ties[Math.floor(rng()*ties.length)];
+ }
+ var pod=S.pods[idx],row=rows[idx],cached=row.truth*BLOCK,tt=ttftOf(idx,tokens,row.truth);
+ var gap=row.belief>0&&row.truth===0;
+ pod.q+=1;
+ var ev=insert(pod,ids);
+ if(C.mode==='approx'){ids.forEach(function(id){S.apx[idx].add(id)});if(S.apx[idx].size>APXCAP)S.apx[idx].delete(S.apx[idx].values().next().value)}
+ S.counts[idx]++;S.reqs++;S.tokTot+=tokens;S.cachedTot+=cached;if(cached>0)S.hits++;if(gap)S.gap++;
+ S.ttfts.push(tt.tot);if(S.ttfts.length>20)S.ttfts.shift();
+ var L={req:n,fam:f,total:total,tokens:tokens,idx:idx,rows:rows,cached:cached,tt:tt,mode:C.mode,tok:C.tok,gap:gap};
+ S.last=L;
+ var line='req#'+n+' family='+k+' blocks='+total+' tokens='+tokens+' ';
+ if(C.mode==='none')line+='picker=random ';
+ else line+=MODES[C.mode]+' prefix='+(C.tok&&C.mode==='precise'?'0 (hash mismatch) ':rows.map(function(r,p){return'p'+p+'='+r.tot.toFixed(2)}).join(' ')+' ');
+ line+='<span class="a">-> pod-'+idx+'</span>';
+ log(line);
+ log('pod-'+idx+' served: cached_tokens='+cached+'/'+tokens+' ttft='+(tt.tot/1000).toFixed(2)+'s (wait '+(tt.wait/1000).toFixed(2)+' + prefill '+(tt.pre/1000).toFixed(2)+')'+(gap?' <span class="b">router believed a hit, pod had evicted it</span>':''),gap?'':'');
+ routerHears(idx,ev);
+ S.dirtyAll=true;S.dirtyPods=true;
+ afterRequest(L);
+ if(isAfam(L))CH.evA[idx]=false;
+ render();
+}
+function isAfam(L){return L.fam.k==='A'}
+function forceEvict(i){
+ var pod=S.pods[i],n=pod.cache.length;
+ if(CH.step===1&&lead(pod.cache,fam('A'))>0)CH.evA[i]=true;
+ var removed=pod.cache.splice(0);
+ log('force eviction on pod-'+i+': '+n+' blocks flushed','w');
+ if(n){
+  if(C.mode==='precise'){removed.forEach(function(id){S.idx[i].delete(id)});log('kv-events pod-'+i+': BlockRemoved x'+n+' (forced) <span style="color:#5d7199">(router index updated)</span>','w')}
+  else log('kv-events pod-'+i+': BlockRemoved x'+n+' <span style="color:#5d7199">(router not subscribed in '+MODES[C.mode]+' mode: it still believes pod-'+i+' holds these)</span>','w');
+ }
+ S.dirtyAll=true;S.dirtyPods=true;render();
+}
+function restartRouter(why){
+ S.idx=newSets();S.apx=newSets();
+ log((why||'router restarted')+': index forgotten. Pods still hold '+S.pods.reduce(function(a,p){return a+p.cache.length},0)+' blocks, but a pod that already has a block publishes no new event when it sees it again','w');
+ S.dirtyAll=true;render();
+}
+function setCap(v){
+ C.cap=v;
+ S.pods.forEach(function(pod,i){
+  if(pod.cache.length>C.cap){var rm=pod.cache.splice(0,pod.cache.length-C.cap);if(C.mode==='precise')rm.forEach(function(id){S.idx[i].delete(id)});log('capacity '+C.cap+': pod-'+i+' evicted '+rm.length+' oldest blocks','w')}
+ });
+ S.dirtyAll=true;S.dirtyPods=true;
+}
+function tick(){
+ S.t+=DT;
+ S.drainT+=DT;
+ while(S.drainT>=DRAIN){S.drainT-=DRAIN;S.pods.forEach(function(p){if(p.q>0){p.q--;S.dirtyPods=true}})}
+ if(C.auto){S.autoT+=DT;if(S.autoT>=AUTO_MS){S.autoT=0;send(FAMS[Math.floor(rng()*4)].k);return}}
+ render();
+}
+/* ---------- render ---------- */
+function cell(id){
+ if(id.charAt(0)==='q')return'<div class="c q" title="unique question block">q</div>';
+ var k=id.charAt(0);return'<div class="c f-'+k+'" title="block '+id+'">'+k+'</div>';
+}
+function f1(x){return (x/1000).toFixed(2)+' s'}
+function render(){
+ $('clock').textContent='t='+(S.t/1000).toFixed(1)+'s';
+ if(S.dirtyPods){
+  var ph='';
+  S.pods.forEach(function(p,i){
+   var g='',j;
+   for(j=0;j<C.cap;j++)g+=j<p.cache.length?cell(p.cache[j]):'<div class="c e"></div>';
+   ph+='<div class="pod'+(S.last&&S.last.idx===i?' win':'')+'" title="Read-only: true cache contents of pod-'+i+'">'+
+   '<div class="hd"><span>pod-'+i+(C.busy[i]?' <span class="busy">busy</span>':'')+'</span><span class="has">'+p.cache.length+'/'+C.cap+' blocks, queue '+qOf(i)+'</span></div>'+
+   '<div class="grid">'+g+'</div></div>';
+  });
+  $('pods').innerHTML=ph;S.dirtyPods=false;
+ }
+ if(S.dirtyAll){renderScore();renderIdx();renderStats();S.dirtyAll=false}
+}
+function renderScore(){
+ var L=S.last,t=$('score');
+ if(!L){t.innerHTML='';$('strip').innerHTML='';$('ttft').innerHTML='';return}
+ var row=L.rows[L.idx],i,h='';
+ $('reqLine').innerHTML='Request <b>#'+L.req+'</b> family <b>'+L.fam.k+'</b>: <b>'+L.total+'</b> blocks, <b>'+L.tokens+'</b> tokens. Mode <b>'+MODES[L.mode]+'</b>'+(L.tok&&L.mode==='precise'?' with <b>tokenizer broken</b>':'')+' chose <b>pod-'+L.idx+'</b>. Cached tokens <b>'+L.cached+' of '+L.tokens+'</b>.';
+ var s='';
+ for(i=0;i<L.total;i++){var last=i===L.total-1,hit=i<row.truth;s+=(last?'<div class="c q miss" title="unique question block, never cached">q</div>':'<div class="c f-'+L.fam.k+(hit?' hit':' miss')+'" title="block '+i+(hit?' served from cache':' prefilled')+'">'+(hit?'&#10003;':L.fam.k)+'</div>')}
+ $('strip').innerHTML=s;
+ var tot=L.tt.tot||1;
+ $('ttft').innerHTML='<div style="font-size:.76rem">TTFT <b>'+f1(L.tt.tot)+'</b> = wait <b>'+f1(L.tt.wait)+'</b> + prefill <b>'+f1(L.tt.pre)+'</b> <span style="color:var(--mut)">('+(L.tokens-L.cached)+' uncached tokens)</span></div><div class="tt"><i class="w" style="width:'+(L.tt.wait/tot*100)+'%">'+(L.tt.wait?'wait':'')+'</i><i class="p" style="width:'+(L.tt.pre/tot*100)+'%">'+(L.tt.pre?'prefill':'')+'</i></div>';
+ var fast=0;L.rows.forEach(function(r,p){if(r.est.tot<L.rows[fast].est.tot)fast=p});
+ h='<tr><th>pod</th><th>pod holds<br>(leading blocks)</th><th>router sees</th><th>prefix score x w</th><th>queue score x w</th><th>total</th><th>est. TTFT</th></tr>';
+ L.rows.forEach(function(r,p){
+  h+='<tr'+(p===L.idx?' class="win"':'')+'><td>pod-'+p+(p===L.idx?'<small>chosen</small>':'')+'</td><td>'+r.truth+'</td><td>'+(L.mode==='none'?'n/a':r.belief)+'</td>'+
+  (L.mode==='none'?'<td colspan="3">random pick, no scoring</td>':'<td>'+r.ps.toFixed(2)+' x '+C.wp+' = <b>'+r.pp.toFixed(2)+'</b></td><td>'+r.qs.toFixed(2)+' x '+(5-C.wp)+' = <b>'+r.qq.toFixed(2)+'</b><small>queue '+r.q+'</small></td><td class="tot">'+r.tot.toFixed(2)+'</td>')+
+  '<td>'+f1(r.est.tot)+(p===fast&&fast!==L.idx?'<small>fastest was pod-'+p+'</small>':'')+'</td></tr>';
+ });
+ t.innerHTML=h;
+}
+function renderIdx(){
+ var h='<tr><th>pod</th>',t=$('idx');
+ FAMS.forEach(function(f){h+='<th>'+f.k+'<br>holds | router</th>'});
+ h+='</tr>';
+ var anyStale=false,anyUnseen=false;
+ S.pods.forEach(function(p,i){
+  h+='<tr><td>pod-'+i+'</td>';
+  FAMS.forEach(function(f){
+   var tr=lead(p.cache,f),be=null;
+   if(C.mode==='precise')be=C.tok?0:lead(S.idx[i],f);else if(C.mode==='approx')be=lead(S.apx[i],f);
+   if(be===null){h+='<td>'+tr+' | n/a</td>';return}
+   var cls='',tag='';
+   if(be>tr){cls='stale';tag='stale';anyStale=true}else if(be<tr){cls='unseen';tag='unseen';anyUnseen=true}
+   h+='<td class="'+cls+'">'+tr+' | '+be+(tag?'<small>'+tag+'</small>':'')+'</td>';
+  });
+  h+='</tr>';
+ });
+ t.innerHTML=h;
+ var n='Numbers are leading blocks (only a matching prefix counts). ';
+ if(C.mode==='none')n+='Random mode keeps no index.';
+ else if(C.mode==='precise'&&C.tok)n+='Tokenizer broken: events arrive, but the router\'s hashes never match them, so its view reads 0 everywhere.';
+ else n+=(anyStale?'"stale" means the router believes more than the pod holds. ':'')+(anyUnseen?'"unseen" means the pod holds blocks the router has not heard about.':'')+(!anyStale&&!anyUnseen?'Belief and truth agree.':'');
+ $('idxNote').textContent=n;
+}
+function renderStats(){
+ var tot=S.counts.reduce(function(a,b){return a+b},0)||1,h='<h2>Where requests went</h2>';
+ S.counts.forEach(function(c,i){h+='<div class="dist"><span>pod-'+i+'</span><div class="bar"><i style="width:'+(c/tot*100)+'%"></i></div><span>'+c+' ('+Math.round(c/tot*100)+'%)</span></div>'});
+ var mean=S.ttfts.length?S.ttfts.reduce(function(a,b){return a+b},0)/S.ttfts.length:0;
+ h+='<div class="kv"><div>requests with a cache hit<b>'+S.hits+' / '+S.reqs+'</b></div><div>cached share of tokens<b>'+(S.tokTot?Math.round(S.cachedTot/S.tokTot*100):0)+'%</b></div><div>mean TTFT (last 20, synthetic)<b>'+(mean/1000).toFixed(2)+' s</b></div><div>sent where router believed a hit, pod had none<b>'+S.gap+'</b></div></div>';
+ $('stats').innerHTML=h;
+}
+/* ---------- controls ---------- */
+function syncUi(){
+ [].forEach.call(document.getElementsByName('mode'),function(r){r.checked=r.value===C.mode});
+ $('auto').checked=C.auto;$('tok').checked=C.tok;
+ $('cap').value=C.cap;$('v_cap').textContent=C.cap+' blocks';
+ $('wp').value=C.wp;$('v_wp').textContent='prefix '+C.wp+' / queue '+(5-C.wp);
+ [0,1,2].forEach(function(i){$('busy_'+i).checked=C.busy[i]});
+ $('pauseBtn').textContent=paused?'Resume':'Pause';
+}
+function setMode(m){
+ if(C.mode===m)return;
+ C.mode=m;CH.streak=0;
+ S.idx=newSets();S.apx=newSets();
+ log('routing mode = '+MODES[m]+(m==='none'?'':': the router index starts empty and fills only from '+(m==='precise'?'new pod events':'what it sends from now on')),'w');
+ S.dirtyAll=true;render();
+}
+function wire(){
+ [].forEach.call(document.getElementsByName('mode'),function(r){r.onchange=function(){if(this.checked)setMode(this.value)}});
+ FAMS.forEach(function(f){$('send_'+f.k).onclick=function(){send(f.k)}});
+ $('auto').onchange=function(){C.auto=this.checked;S.autoT=0;log('auto traffic '+(C.auto?'on':'off'))};
+ $('cap').oninput=function(){setCap(+this.value);$('v_cap').textContent=C.cap+' blocks';render()};
+ $('cap').onchange=function(){log('config: cache capacity = '+C.cap+' blocks per pod')};
+ $('wp').oninput=function(){C.wp=+this.value;$('v_wp').textContent='prefix '+C.wp+' / queue '+(5-C.wp);S.dirtyAll=true};
+ $('wp').onchange=function(){log('config: prefix-cache-scorer weight '+C.wp+', queue-scorer weight '+(5-C.wp))};
+ [0,1,2].forEach(function(i){
+  $('evict_'+i).onclick=function(){forceEvict(i)};
+  $('busy_'+i).onchange=function(){C.busy[i]=this.checked;log('pod-'+i+(C.busy[i]?' busy: 8 requests queued ahead':' load back to normal'));S.dirtyPods=true;render()};
+ });
+ $('restartBtn').onclick=function(){restartRouter('router restarted')};
+ $('tok').onchange=function(){C.tok=this.checked;CH.streak=0;log('tokenizer '+(C.tok?'mismatch: router and pod now tokenize differently':'repaired: router and pod tokenize the same'),C.tok?'b':'a');restartRouter('config change restarts the router');S.dirtyAll=true;render()};
+ $('pauseBtn').onclick=function(){paused=!paused;syncUi()};
+ $('reset').onclick=doReset;
+}
+function doReset(){
+ rng=mk(seed);resetCtl();S=fresh();CH=chFresh();paused=false;
+ $('events').innerHTML='';$('reqLine').textContent='No request yet. Pick a mode and send a prompt family.';
+ syncUi();renderCh();render();
+ log('3 pods started: block size 16 tokens, cache capacity 64 blocks each, LRU eviction','a');
+}
+rng=mk(seed);resetCtl();S=fresh();
+wire();syncUi();renderCh();render();
+log('3 pods started: block size 16 tokens, cache capacity 64 blocks each, LRU eviction','a');
+timer=setInterval(function(){if(!paused)tick()},DT);
+window.__sim={
+ tick:function(n){for(var i=0;i<(n||1);i++)tick()},
+ send:send,predict:predict,forceEvict:forceEvict,
+ stop:function(){clearInterval(timer);timer=null},
+ state:function(){return{t:S.t,step:CH.step,success:CH.success,done:CH.done.slice(),pred:CH.pred.slice(),streak:CH.streak,legP:CH.legP,legA:CH.legA,tokSeen:CH.tokSeen,
+  cfg:JSON.parse(JSON.stringify(C)),counts:S.counts.slice(),reqs:S.reqs,paused:paused,
+  held:S.pods.map(function(p){return p.cache.length}),idx:S.idx.map(function(s){return s.size}),apx:S.apx.map(function(s){return s.size}),
+  q:S.pods.map(function(p,i){return qOf(i)}),last:S.last&&{idx:S.last.idx,cached:S.last.cached,tokens:S.last.tokens,fam:S.last.fam.k,tt:S.last.tt,rows:S.last.rows.map(function(r){return{truth:r.truth,belief:r.belief,tot:r.tot}})},
+  leadA:S.pods.map(function(p){return lead(p.cache,fam('A'))}),evA:CH.evA.slice()}}
+};
+})();
+</script>
+</body>
+</html>

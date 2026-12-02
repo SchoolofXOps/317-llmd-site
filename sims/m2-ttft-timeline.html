@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One Request on a Timeline</title>
+<style>
+:root{--bg:#0b1220;--panel:#111b30;--panel2:#16233f;--line:#25365a;--tx:#dbe6fb;--mut:#8da2c8;--acc:#4fa3ff;--acc2:#b48cff;--ok:#3ecf8e;--warn:#f5b84a;--bad:#ff6b6b}
+*{box-sizing:border-box}
+html{font-size:clamp(10.5px,0.4vw + 9.1px,16px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;font-size:1rem}
+#app{height:100%;display:flex;flex-direction:column;gap:.4rem;padding:.5rem .6rem}
+header{display:flex;align-items:center;gap:.6rem;flex:0 0 auto}
+header h1{font-size:1.1rem;margin:0;font-weight:650}
+header .sub{color:var(--mut);font-size:.8rem}
+#clock{margin-left:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--mut);cursor:default}
+button,input,select,label.ctl{cursor:pointer}
+button,select{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:.4rem;padding:.3rem .7rem;font-size:.85rem}
+select{padding:.25rem .4rem}
+button:hover,select:hover{border-color:var(--acc);background:#1b2c52}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.go{background:#1c4b86;border-color:var(--acc);font-weight:600}
+.go:hover{background:#2563b0}
+.nb{border-color:var(--warn);color:var(--warn)}
+.nb:hover{background:#2a2410;border-color:var(--warn)}
+#challenge{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-left:.3rem solid var(--acc2);border-radius:.4rem;padding:.4rem .6rem;display:flex;gap:.7rem;align-items:flex-start}
+#challenge.success{border-left-color:var(--ok);background:#0f2a22}
+#dots{display:flex;gap:.3rem;padding-top:.2rem;cursor:default}
+.dot{width:.7rem;height:.7rem;border-radius:50%;border:2px solid var(--line);background:transparent}
+.dot.cur{border-color:var(--acc2);box-shadow:0 0 0 2px #b48cff44}
+.dot.done{background:var(--ok);border-color:var(--ok)}
+#chBody{flex:1;font-size:.88rem;line-height:1.35;cursor:default}
+#chBody b.t{color:var(--acc2)}
+#challenge.success #chBody b.t{color:var(--ok)}
+#chPred{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.3rem;align-items:center}
+#chPred button{font-size:.8rem;padding:.2rem .55rem}
+#chPred .skip{background:transparent;border-style:dashed;color:var(--mut)}
+#main{flex:1;min-height:0;display:grid;grid-template-columns:clamp(210px,19rem,330px) 1fr;gap:.5rem}
+#ctrls{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.5rem .6rem;overflow:auto;display:flex;flex-direction:column;gap:.4rem}
+#ctrls h2,#right h2{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:.2rem 0 .1rem;font-weight:600}
+.row{display:flex;align-items:center;gap:.4rem;font-size:.82rem}
+.row .nm{width:5.6rem;flex:0 0 auto}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--acc)}
+.row .v{width:3.9rem;text-align:right;font-family:ui-monospace,Menlo,monospace;color:var(--acc);font-size:.78rem;cursor:default}
+.btns{display:flex;flex-direction:column;gap:.3rem}
+.hint{font-size:.72rem;color:var(--mut);line-height:1.3;cursor:default}
+#right{min-width:0;min-height:0;display:flex;flex-direction:column;gap:.4rem}
+#tlWrap{flex:1.3;min-height:0;background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.3rem .45rem;display:flex;flex-direction:column;cursor:default}
+#tlWrap *{cursor:default}
+#tlHead{display:flex;gap:.8rem;align-items:baseline;font-size:.74rem;color:var(--mut);flex:0 0 auto;flex-wrap:wrap}
+#tlHead b{color:var(--tx);font-family:ui-monospace,Menlo,monospace;font-weight:500}
+#tlHead .lg i{display:inline-block;width:.7rem;height:.55rem;margin-right:.2rem;border-radius:.1rem;vertical-align:baseline}
+#tl{flex:1;min-height:0;width:100%;display:block}
+#cards{flex:0 0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem;cursor:default}
+#cards *{cursor:default}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.25rem .45rem;font-size:.7rem;color:var(--mut);min-width:0}
+.card b{display:block;font-size:1rem;color:var(--tx);font-family:ui-monospace,Menlo,monospace;font-weight:600;white-space:nowrap}
+.card b.bad{color:var(--bad)}.card b.good{color:var(--ok)}
+.card.gauge .bar{height:.5rem;background:#0a1020;border-radius:.3rem;overflow:hidden;margin-top:.15rem}
+.card.gauge .bar i{display:block;height:100%;background:var(--acc2)}
+#bottom{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.35rem .5rem;min-height:0;display:flex;flex-direction:column;cursor:default}
+.box *{cursor:default}
+#sse,#events{flex:1;min-height:0;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.72rem;line-height:1.35;color:#9fb4dc;background:#080e1b;border-radius:.3rem;padding:.3rem .4rem;white-space:pre-wrap;word-break:break-all}
+#sse .t{color:var(--ok)}
+#events .a{color:var(--ok)}#events .w{color:var(--warn)}#events .p{color:var(--acc2)}#events .b{color:var(--bad)}
+footer{flex:0 0 auto;font-size:.7rem;color:var(--mut);line-height:1.3;cursor:default}
+@media (max-width:620px){
+ body{overflow:auto}
+ #app{height:auto}
+ #main,#bottom{grid-template-columns:1fr}
+ #cards{grid-template-columns:repeat(2,1fr)}
+ #ctrls{overflow:visible}
+ #tl{height:14rem;flex:none}
+ #sse,#events{max-height:12rem}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <header>
+  <h1>One request on a timeline</h1>
+  <span class="sub">queue, prefill, first token, decode</span>
+  <span id="clock" title="Read-only: simulated clock">t=0.0s</span>
+  <select id="speed" title="Simulated seconds per real second"><option value="1">1x</option><option value="2" selected>2x</option><option value="6">6x</option><option value="20">20x</option></select>
+  <button id="pauseBtn" title="Pause or resume the simulated clock">Pause</button>
+  <button id="reset" title="Return every control, the server and the challenge to the starting state">Reset</button>
+ </header>
+
+ <div id="challenge">
+  <div id="dots"><span class="dot cur"></span><span class="dot"></span><span class="dot"></span></div>
+  <div id="chBody"></div>
+ </div>
+
+ <div id="main">
+  <div id="ctrls">
+   <div class="btns">
+    <button id="sendBtn" class="go" title="Send your request with the prompt, output and cache settings below, and watch it on the timeline">Send my request</button>
+    <button id="nbBtn" class="nb" title="A neighbour sends a 3,000-token uncached prompt. Its prefill runs alone on the GPU and the other streams get no tokens meanwhile">Long-prompt neighbour arrives</button>
+   </div>
+   <h2>Your request</h2>
+   <div class="row"><span class="nm">prompt</span><input type="range" id="prompt" min="50" max="8000" step="50" value="600" title="Prompt length in tokens. Prefill time grows with the uncached part"><span class="v" id="v_prompt">600</span></div>
+   <div class="row"><span class="nm">output</span><input type="range" id="out" min="8" max="400" step="8" value="40" title="Number of tokens the model generates"><span class="v" id="v_out">40</span></div>
+   <div class="row"><span class="nm">cached prefix</span><input type="range" id="cache" min="0" max="95" step="5" value="0" title="Share of the prompt that is an identical, already cached prefix (KV cache hit). Only full 16-token blocks count"><span class="v" id="v_cache">0%</span></div>
+   <h2>The server</h2>
+   <div class="row"><span class="nm">others running</span><input type="range" id="bg" min="0" max="32" step="1" value="0" title="Other users, each sending one request after another (200-token prompt, half cached, about 120 output tokens)"><span class="v" id="v_bg">0</span></div>
+   <div class="row"><span class="nm">max sequences</span><input type="range" id="maxseq" min="1" max="32" step="1" value="8" title="Most requests the server runs at once. Beyond this, new requests wait in the queue"><span class="v" id="v_maxseq">8</span></div>
+   <h2>Your SLO</h2>
+   <div class="row"><span class="nm">TTFT at most</span><input type="range" id="sloT" min="500" max="5000" step="100" value="1500" title="A request meets the SLO if its TTFT is at most this many ms"><span class="v" id="v_sloT">1500 ms</span></div>
+   <div class="row"><span class="nm">mean ITL at most</span><input type="range" id="sloI" min="50" max="300" step="10" value="120" title="and its mean inter-token latency is at most this many ms"><span class="v" id="v_sloI">120 ms</span></div>
+   <div class="hint">Goodput is the share of the last 10 finished requests that meet both limits.</div>
+  </div>
+
+  <div id="right">
+   <div id="tlWrap">
+    <div id="tlHead"><span>queue <b id="hQ">0</b></span><span>running <b id="hR">0/8</b></span>
+     <span class="lg"><i style="background:#6b5420"></i>waiting</span><span class="lg"><i style="background:var(--acc2)"></i>prefill</span><span class="lg"><i style="background:var(--acc)"></i>decode step</span><span class="lg"><i style="background:var(--ok)"></i>token</span><span class="lg"><i style="background:var(--bad)"></i>token after a slow gap</span></div>
+    <canvas id="tl" title="Read-only timeline: one lane per request, the top lane is the GPU"></canvas>
+   </div>
+   <div id="cards">
+    <div class="card" title="Read-only: time to first token of your request (queue wait plus prefill)">TTFT (your request)<b id="m_ttft">-</b></div>
+    <div class="card" title="Read-only: mean gap between your request's tokens">mean ITL<b id="m_itl">-</b></div>
+    <div class="card" title="Read-only: longest gap between two of your request's tokens">max ITL<b id="m_max">-</b></div>
+    <div class="card" title="Read-only: arrival to last token">end-to-end<b id="m_e2e">-</b></div>
+    <div class="card" title="Read-only: output tokens divided by end-to-end time for your request">this request tokens/s<b id="m_rtps">-</b></div>
+    <div class="card" title="Read-only: tokens per second the server produced for all requests, last 5 s">server tokens/s<b id="m_stps">0</b></div>
+    <div class="card" title="Read-only: share of the last 10 finished requests that met your TTFT and ITL limits">goodput<b id="m_good">-</b></div>
+    <div class="card gauge" title="Read-only: share of the last 5 s the GPU was running an iteration">GPU utilisation<b id="m_util">0%</b><div class="bar"><i id="m_utilbar" style="width:0%"></i></div></div>
+   </div>
+   <div id="bottom">
+    <div class="box"><h2>Your stream (SSE, read-only)</h2><div id="sse"></div></div>
+    <div class="box"><h2>Server log (read-only)</h2><div id="events" aria-live="off"></div></div>
+   </div>
+  </div>
+ </div>
+ <footer>Teaching model with illustrative constants (prefill 50 ms + 2 ms per uncached token, decode step 40 ms growing with the batch, prefill not chunked). Not a benchmark and not a prediction for any model or GPU. Real servers differ in detail, for example chunked prefill and measured step curves.</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+var PF_OVER=50,PF_TOK=2,BASE_ITL=40,SLOPE=2/3,BLOCK=16,NB_PROMPT=3000,NB_OUT=16;
+var BG_PROMPT=200,BG_CACHE=0.5;
+var GP_N=10,GP_MIN=8,WIN=5000;
+var WORDS='The server reads the whole prompt once then writes the answer one token per step while other streams share every step'.split(' ');
+var seed=(function(){var m=/seed=(\d+)/.exec(location.hash);return m?+m[1]:Math.floor(Math.random()*1e9)})();
+var DEF={prompt:600,out:40,cache:0,bg:0,maxseq:8,sloT:1500,sloI:120};
+var rng,C,S,paused=false,timer=null,speed=2;
+function mk(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function $(id){return document.getElementById(id)}
+function stepMs(n){return BASE_ITL*(1+SLOPE*(n-1))}
+function fresh(){return{t:0,id:0,q:[],run:[],iter:null,recent:[],busy:[],toks:[],total:0,done:[],focus:null,last:null,bgAlive:0,sse:[],sseText:'',overlap:0,lastEnd:0,sseKey:-1}}
+function chFresh(){return{step:0,done:[false,false,false],pred:[null,null,null],base:null,big:null,ref:null,stage:0,A:null,success:false}}
+var CH=chFresh();
+/* ---------- challenge ---------- */
+var STEPS=[
+ {title:'Step 1',q:'You send the same request again with a prompt twice as long. What happens to the wait for the first token and to the gap between later tokens?',
+  opts:['Both double, because the whole request gets slower','TTFT roughly doubles, the gap between tokens stays about the same','The first token is unchanged, tokens come slower'],ok:1,
+  explain:'Prefill reads the whole prompt and its time grows with the uncached tokens, so TTFT follows the prompt. Decode steps do not depend on how long the prompt was, so ITL stays flat.',
+  task:'Send a request to get a baseline. Then double the prompt length and send again: TTFT should about double (1.8x or more) while mean ITL stays within 15%. Then bring TTFT back near the baseline without shortening the prompt: raise the cached prefix and send once more.'},
+ {title:'Step 2',q:'Now more users decode on the same server at the same time. Compared with your last request, what changes?',
+  opts:['Your streams speed up, because the GPU is shared','ITL goes up and total server tokens/s goes down as well','ITL goes up, TTFT stays the same, and total server tokens/s goes up'],ok:2,
+  explain:'A decode step takes longer with more sequences in the batch, so each stream slows. But the step is much shorter than n separate steps, and it emits one token per sequence, so the server as a whole produces more tokens per second.',
+  task:'Raise "others running" (stay below max sequences) and send a request with the same prompt settings. Aim for TTFT within about 25% of the last run, mean ITL at least 1.5x higher, and a higher server tokens/s than last time.'},
+ {title:'Step 3',q:'The dashboard shows GPU utilisation at 100%. Does that tell you the users are happy?',
+  opts:['Yes, a fully used GPU means requests are served well','No, an overloaded server also shows 100%'],ok:1,
+  explain:'Utilisation only says the GPU is busy. A server with a growing queue, or with streams slowed by crowding, is just as busy as a healthy one. Goodput against your SLO is what separates them.',
+  task:'First reach an unhealthy state: utilisation at least 95% and goodput at most 50% (try more others than max sequences, so a queue builds). Then, without touching the SLO sliders, reach a healthy one: utilisation still at least 95% and goodput at least 90%. Wait for 10 finished requests to settle each reading.'}
+];
+function renderCh(){
+ var el=$('chBody'),dots=$('dots'),i;
+ dots.innerHTML='';
+ for(i=0;i<3;i++){var d=document.createElement('span');d.className='dot'+(CH.done[i]?' done':(i===CH.step&&!CH.success?' cur':''));dots.appendChild(d)}
+ $('challenge').className=CH.success?'success':'';
+ if(CH.success){el.innerHTML='<b class="t">TRY THIS complete.</b> TTFT follows the uncached prompt, ITL follows how many streams share the batch, and a queue ruins goodput without lowering utilisation. Utilisation stayed at 100% in the healthy and the unhealthy case, so it cannot tell you whether users are served well.';return}
+ var s=STEPS[CH.step],p=CH.pred[CH.step],h='<b class="t">TRY THIS '+s.title+' of 3.</b> ';
+ if(p===null){
+  h+=s.q+'<div id="chPred">';
+  s.opts.forEach(function(o,k){h+='<button data-p="'+k+'" title="Predict before you try it. Your pick is logged and checked when the step completes">'+o+'</button>'});
+  h+='<button class="skip" data-p="skip" title="Skip the prediction and show the task">skip</button></div>';
+ }else{
+  h+=(p!=='skip'?'<span style="color:var(--mut)">(you predicted: '+s.opts[p]+')</span> ':'')+s.task+(CH.step===0?(CH.stage===1?' <span style="color:var(--ok)">Doubling seen. Now cache the prefix.</span>':''):'')+(CH.step===2&&CH.stage===1?' <span style="color:var(--ok)">Unhealthy state seen. Now the healthy one.</span>':'');
+ }
+ el.innerHTML=h;
+ var bs=el.querySelectorAll('[data-p]');
+ for(i=0;i<bs.length;i++)bs[i].onclick=function(e){predict(e.currentTarget.getAttribute('data-p'))};
+}
+function predict(k){
+ if(CH.success)return;
+ CH.pred[CH.step]=(k==='skip')?'skip':+k;
+ if(k!=='skip')log('prediction logged: "'+STEPS[CH.step].opts[+k]+'"','p');
+ renderCh();
+}
+function completeStep(){
+ var s=STEPS[CH.step],p=CH.pred[CH.step];
+ CH.done[CH.step]=true;
+ var v=(p===null||p==='skip')?'no prediction made':(p===s.ok?'your prediction was right':'your prediction was not right');
+ log('step '+(CH.step+1)+' done ('+v+'). '+s.explain,'p');
+ if(CH.step===2){CH.success=true;log('TRY THIS complete','a')}
+ else{CH.step++;CH.stage=0}
+ renderCh();
+}
+function onFocusDone(res){
+ if(CH.success)return;
+ var prev=S.last;
+ if(CH.step===0){
+  if(CH.stage===0){
+   if(prev&&res.ttft>=1.8*prev.ttft&&Math.abs(res.itl-prev.itl)<=0.15*prev.itl&&res.prompt>=1.8*prev.prompt){CH.base=prev;CH.big=res;CH.stage=1;log('TTFT '+Math.round(prev.ttft)+' -> '+Math.round(res.ttft)+' ms while mean ITL stayed at '+res.itl.toFixed(0)+' ms. Now bring TTFT back down without shortening the prompt.','p');renderCh()}
+  }else if(res.prompt>=0.95*CH.big.prompt&&res.ttft<=1.15*CH.base.ttft){CH.ref=res;S.last=res;completeStep();return}
+ }else if(CH.step===1){
+  var ref=prev;
+  if(ref&&res.ttft>=0.75*ref.ttft&&res.ttft<=1.25*ref.ttft&&res.itl>=1.5*ref.itl&&res.srv>ref.srv){S.last=res;completeStep();return}
+  if(ref)log('step 2 not met yet: TTFT '+Math.round(res.ttft)+' ms (last '+Math.round(ref.ttft)+'), mean ITL '+res.itl.toFixed(0)+' ms (last '+ref.itl.toFixed(0)+'), server '+res.srv.toFixed(1)+' tok/s (last '+ref.srv.toFixed(1)+')','p');
+ }
+ S.last=res;
+}
+function checkStep3(){
+ if(CH.success||CH.step!==2)return;
+ var g=goodput(),u=util();
+ if(g===null||u<0.95)return;
+ if(CH.stage===0){
+  if(g<=0.5){CH.stage=1;CH.A={t:C.sloT,i:C.sloI};log('unhealthy state seen: utilisation '+Math.round(u*100)+'%, goodput '+Math.round(g*100)+'%. Now get to a healthy one with the same SLO.','p');renderCh()}
+ }else{
+  if(CH.A.t!==C.sloT||CH.A.i!==C.sloI){CH.stage=0;CH.A=null;log('SLO changed, so the unhealthy reading no longer counts. Reach it again with this SLO.','w');renderCh();return}
+  if(g>=0.9)completeStep();
+ }
+}
+/* ---------- logging ---------- */
+function log(msg,cls){
+ var e=$('events'),d=document.createElement('div');
+ d.innerHTML='<span style="color:#5d7199">['+(S.t/1000).toFixed(1).padStart(5,' ')+'s]</span> '+(cls?'<span class="'+cls+'">'+msg+'</span>':msg);
+ e.appendChild(d);
+ while(e.childNodes.length>140)e.removeChild(e.firstChild);
+ e.scrollTop=e.scrollHeight;
+}
+/* ---------- model ---------- */
+function cachedTok(prompt,frac){return Math.min(prompt-1,Math.floor(prompt*frac/BLOCK)*BLOCK)}
+function newReq(kind,prompt,cachedFrac,out){
+ var c=cachedTok(prompt,cachedFrac),r={id:++S.id,kind:kind,prompt:prompt,cached:c,unc:prompt-c,out:out,arr:S.t,adm:null,pfS:null,pfE:null,toks:[],state:'queued',end:null,totAt:S.total,bgAt:S.q.length+S.run.length};
+ S.q.push(r);S.recent.push(r);
+ if(S.recent.length>40){var o=S.recent.shift();if(o===S.focus){S.recent.unshift(o)}}
+ var nm=kind==='you'?'your request':kind==='nb'?'neighbour':'other user';
+ log('req#'+r.id+' ('+nm+') received prompt_tokens='+prompt+' cached_tokens='+c+' max_tokens='+out+' waiting='+S.q.length+' running='+S.run.length+'/'+C.maxseq,kind==='nb'?'w':'');
+ return r;
+}
+function syncBg(){
+ while(S.bgAlive<C.bg){S.bgAlive++;newReq('bg',BG_PROMPT,BG_CACHE,80+Math.floor(rng()*81))}
+}
+function startIter(){
+ var r,pf=null,i,dec;
+ while(S.run.length<C.maxseq&&S.q.length){r=S.q.shift();r.adm=S.t;r.state='wait';S.run.push(r)}
+ for(i=0;i<S.run.length;i++)if(S.run[i].state==='wait'){pf=S.run[i];break}
+ if(pf){
+  var dur=PF_OVER+PF_TOK*pf.unc,nd=S.run.filter(function(x){return x.state==='decode'}).length;
+  pf.state='prefill';pf.pfS=S.t;
+  S.iter={kind:'pf',s:S.t,e:S.t+dur,req:pf};
+  log('req#'+pf.id+' scheduled after '+Math.round(S.t-pf.arr)+' ms in queue; prefill '+pf.unc+' uncached tokens ('+pf.cached+' from cache) = '+dur+' ms');
+  if(nd>0&&dur>=1000)log('prefill of req#'+pf.id+' runs alone for '+dur+' ms: '+nd+' decoding stream'+(nd>1?'s get':' gets')+' no token until it ends (ITL spike)','b');
+ }else{
+  dec=S.run.filter(function(x){return x.state==='decode'});
+  if(dec.length)S.iter={kind:'dec',s:S.t,e:S.t+stepMs(dec.length),reqs:dec,n:dec.length};
+ }
+ if(S.iter){if(S.iter.s<S.lastEnd-1e-6)S.overlap++}
+}
+function emit(r,t){
+ r.toks.push(t);S.toks.push(t);S.total++;
+ if(r===S.focus){
+  var w=WORDS[(r.toks.length-1)%WORDS.length];
+  S.sse.push('data: {"index":'+(r.toks.length-1)+',"delta":"'+w+'","t":"+'+((t-r.arr)/1000).toFixed(3)+'s"}');
+  S.sseText+=(S.sseText?' ':'')+w;
+  if(S.sse.length>60)S.sse.shift();
+ }
+}
+function finish(r,t){
+ var i=S.run.indexOf(r);if(i>=0)S.run.splice(i,1);
+ r.state='done';r.end=t;
+ var ttft=r.toks[0]-r.arr,gaps=[],k;
+ for(k=1;k<r.toks.length;k++)gaps.push(r.toks[k]-r.toks[k-1]);
+ var itl=gaps.length?gaps.reduce(function(a,b){return a+b},0)/gaps.length:0,mx=gaps.length?Math.max.apply(0,gaps):0,e2e=t-r.arr;
+ var res={id:r.id,kind:r.kind,prompt:r.prompt,cached:r.cached,out:r.out,ttft:ttft,itl:itl,max:mx,e2e:e2e,srv:(S.total-r.totAt)/(e2e/1000),n:r.toks.length};
+ S.done.push(res);if(S.done.length>60)S.done.shift();
+ log('req#'+r.id+' finished completion_tokens='+r.toks.length+' ttft='+Math.round(ttft)+' ms mean_itl='+itl.toFixed(1)+' ms max_itl='+Math.round(mx)+' ms e2e='+Math.round(e2e)+' ms','a');
+ if(r.kind==='you'&&r===S.focus){S.sse.push('data: [DONE]');onFocusDone(res)}
+ if(r.kind==='bg'){S.bgAlive--;syncBg()}
+}
+function endIter(){
+ var it=S.iter,k;
+ S.busy.push({s:it.s,e:it.e,kind:it.kind,n:it.n||1});
+ S.lastEnd=it.e;
+ if(it.kind==='pf'){
+  var r=it.req;r.pfE=it.e;emit(r,it.e);
+  if(r.kind==='you'&&r===S.focus)log('req#'+r.id+' first token at ttft='+Math.round(it.e-r.arr)+' ms (queue '+Math.round(r.pfS-r.arr)+' ms + prefill '+Math.round(it.e-r.pfS)+' ms)','a');
+  if(r.out<=1)finish(r,it.e);else r.state='decode';
+ }else{
+  for(k=0;k<it.reqs.length;k++){emit(it.reqs[k],it.e)}
+  for(k=0;k<it.reqs.length;k++){if(it.reqs[k].toks.length>=it.reqs[k].out)finish(it.reqs[k],it.e)}
+ }
+ while(S.busy.length&&S.busy[0].e<S.t-40000)S.busy.shift();
+ while(S.toks.length&&S.toks[0]<S.t-40000)S.toks.shift();
+}
+function adv(dt){
+ var target=S.t+dt;
+ for(;;){
+  if(!S.iter){startIter();if(!S.iter){S.t=target;break}}
+  if(S.iter.e<=target){S.t=S.iter.e;endIter();S.iter=null}
+  else{S.t=target;break}
+ }
+ checkStep3();
+}
+function util(){
+ var lo=Math.max(0,S.t-WIN),span=S.t-lo,b=0,i;
+ if(span<=0)return 0;
+ for(i=0;i<S.busy.length;i++){var x=S.busy[i];b+=Math.max(0,Math.min(x.e,S.t)-Math.max(x.s,lo))}
+ if(S.iter)b+=Math.max(0,Math.min(S.iter.e,S.t)-Math.max(S.iter.s,lo));
+ return Math.min(1,b/span);
+}
+function srvTps(){
+ var lo=Math.max(0,S.t-WIN),span=(S.t-lo)/1000,n=0,i;
+ if(span<=0)return 0;
+ for(i=S.toks.length-1;i>=0&&S.toks[i]>lo;i--)n++;
+ return n/span;
+}
+function goodput(){
+ var l=S.done.slice(-GP_N);
+ if(l.length<GP_MIN)return null;
+ var ok=l.filter(function(r){return r.ttft<=C.sloT&&r.itl<=C.sloI}).length;
+ return ok/l.length;
+}
+/* ---------- actions ---------- */
+function send(){
+ var r=newReq('you',C.prompt,C.cache/100,C.out);
+ S.focus=r;S.sse=[];S.sseText='';
+ S.sse.push('POST /v1/chat/completions  stream=true  prompt_tokens='+r.prompt+'  cached_tokens='+r.cached);
+ render();
+}
+function neighbour(){log('a neighbour sends a '+NB_PROMPT+'-token prompt that is not cached','w');newReq('nb',NB_PROMPT,0,NB_OUT);render()}
+/* ---------- render ---------- */
+var COL={};
+function f0(x){return Math.round(x)+' ms'}
+function render(){
+ var i;
+ $('clock').textContent='t='+(S.t/1000).toFixed(1)+'s';
+ $('hQ').textContent=S.q.length;$('hR').textContent=S.run.length+'/'+C.maxseq;
+ var f=S.focus,mt=$('m_ttft'),mi=$('m_itl'),mx=$('m_max'),me=$('m_e2e'),mr=$('m_rtps');
+ if(!f){mt.textContent=mi.textContent=mx.textContent=me.textContent=mr.textContent='-';mt.className=mi.className='' }
+ else{
+  var n=f.toks.length,ttft=n?f.toks[0]-f.arr:null,gaps=[],k;
+  for(k=1;k<n;k++)gaps.push(f.toks[k]-f.toks[k-1]);
+  var itl=gaps.length?gaps.reduce(function(a,b){return a+b},0)/gaps.length:null,gm=gaps.length?Math.max.apply(0,gaps):null;
+  mt.textContent=ttft===null?(f.state==='queued'||f.state==='wait'?'waiting...':'prefill...'):f0(ttft);
+  mt.className=ttft!==null&&ttft>C.sloT?'bad':(ttft!==null?'good':'');
+  mi.textContent=itl===null?'-':f0(itl);mi.className=itl!==null&&itl>C.sloI?'bad':(itl!==null?'good':'');
+  mx.textContent=gm===null?'-':f0(gm);
+  var e2=(f.end===null?S.t:f.end)-f.arr;
+  me.textContent=f.end===null?(e2/1000).toFixed(1)+' s...':(e2/1000).toFixed(2)+' s';
+  mr.textContent=f.end===null?'-':(f.toks.length/(e2/1000)).toFixed(1);
+ }
+ $('m_stps').textContent=srvTps().toFixed(1);
+ var g=goodput(),mg=$('m_good');
+ mg.textContent=g===null?'- ('+S.done.slice(-GP_N).length+'/'+GP_MIN+' done)':Math.round(g*100)+'%';
+ mg.className=g===null?'':(g>=0.9?'good':(g<=0.5?'bad':''));
+ var u=util();$('m_util').textContent=Math.round(u*100)+'%';$('m_utilbar').style.width=(u*100)+'%';
+ var key=f?f.id+':'+f.toks.length+':'+S.sse.length:'';
+ if(key!==S.sseKey){S.sseKey=key;var el=$('sse');el.innerHTML=S.sse.slice(-24).map(function(l){return esc(l)}).join('\n')+(S.sseText?'\n<span class="t">'+esc(S.sseText.slice(-160))+'</span>':'');el.scrollTop=el.scrollHeight}
+ draw();
+}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function draw(){
+ var cv=$('tl'),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ if(!W||!H)return;
+ if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+ var g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+ var rem=parseFloat(getComputedStyle(document.documentElement).fontSize)||14,fs=Math.round(rem*0.72);
+ g.font=fs+'px ui-monospace,Menlo,monospace';g.textBaseline='middle';
+ var f=S.focus,left,right;
+ if(f&&(f.end===null||S.t-f.end<8000))left=Math.max(0,f.arr-1000);else left=Math.max(0,S.t-15000);
+ right=Math.max(S.t,left+12000);
+ var labW=rem*6.2,x0=labW,x1=W-4,axisH=rem*1.2,lanesH=H-axisH;
+ function X(t){return x0+(t-left)/(right-left)*(x1-x0)}
+ var others=S.recent.filter(function(r){return r!==f&&(r.end===null||r.end>left)}).slice(-6);
+ var lanes=[{lab:'GPU',gpu:1}];
+ lanes.push({lab:'your request',req:f});
+ others.forEach(function(r){lanes.push({lab:(r.kind==='nb'?'neighbour #':r.kind==='you'?'earlier #':'other #')+r.id,req:r})});
+ var LN=8,lh=lanesH/LN,i,j;
+ for(i=0;i<lanes.length&&i<LN;i++){
+  var L=lanes[i],y=i*lh,cy=y+lh/2;
+  g.fillStyle=i%2?'#0e1729':'#101b32';g.fillRect(0,y,W,lh);
+  g.fillStyle=i===1?'#dbe6fb':'#8da2c8';g.fillText(L.lab,4,cy);
+  if(L.gpu){
+   var segs=S.busy.slice();if(S.iter)segs.push({s:S.iter.s,e:Math.min(S.iter.e,S.t),kind:S.iter.kind});
+   segs.forEach(function(s){if(s.e<left)return;g.fillStyle=s.kind==='pf'?COL.acc2:COL.acc;var a=Math.max(X(s.s),x0),b=X(s.e);g.fillRect(a,y+lh*0.2,Math.max(1,b-a),lh*0.6)});
+   continue;
+  }
+  var r=L.req;if(!r){g.fillStyle='#4c5d80';g.fillText('press Send my request',x0+6,cy);continue}
+  var endT=r.end===null?S.t:r.end,wEnd=r.pfS!==null?r.pfS:S.t;
+  g.fillStyle='#6b5420';g.fillRect(Math.max(X(r.arr),x0),y+lh*0.3,Math.max(1,X(wEnd)-Math.max(X(r.arr),x0)),lh*0.4);
+  if(r.pfS!==null){var pe=r.pfE!==null?r.pfE:Math.min(S.iter&&S.iter.req===r?S.iter.e:S.t,S.t);g.fillStyle=COL.acc2;g.fillRect(Math.max(X(r.pfS),x0),y+lh*0.2,Math.max(1,X(pe)-Math.max(X(r.pfS),x0)),lh*0.6)}
+  if(r.toks.length){
+   g.fillStyle='#2a3d63';g.fillRect(Math.max(X(r.toks[0]),x0),cy-0.5,Math.max(0,X(endT)-Math.max(X(r.toks[0]),x0)),1);
+   for(j=0;j<r.toks.length;j++){
+    var tt=r.toks[j];if(tt<left)continue;
+    var gap=j?tt-r.toks[j-1]:0;
+    g.fillStyle=gap>C.sloI?COL.bad:COL.ok;g.fillRect(X(tt)-0.5,y+lh*0.25,1.6,lh*0.5);
+   }
+   if(r===f&&r.toks[0]>=left){g.fillStyle='#dbe6fb';g.fillText('TTFT '+Math.round(r.toks[0]-r.arr)+' ms',Math.min(X(r.toks[0])+4,x1-rem*6),y+lh*0.2)}
+  }
+ }
+ g.fillStyle='#5d7199';g.strokeStyle='#25365a';
+ var span=right-left,stepT=span>60000?10000:span>25000?5000:2000,tk=Math.ceil(left/stepT)*stepT;
+ for(;tk<=right;tk+=stepT){var xx=X(tk);g.beginPath();g.moveTo(xx,0);g.lineTo(xx,lanesH);g.stroke();g.fillText((tk/1000)+'s',xx+2,H-axisH/2)}
+}
+/* ---------- controls ---------- */
+function syncUi(){
+ ['prompt','out','bg','maxseq'].forEach(function(k){$(k).value=C[k];$('v_'+k).textContent=C[k]});
+ $('cache').value=C.cache;$('v_cache').textContent=C.cache+'%';
+ $('sloT').value=C.sloT;$('v_sloT').textContent=C.sloT+' ms';
+ $('sloI').value=C.sloI;$('v_sloI').textContent=C.sloI+' ms';
+ $('pauseBtn').textContent=paused?'Resume':'Pause';
+}
+function wire(){
+ ['prompt','out','cache','bg','maxseq','sloT','sloI'].forEach(function(k){
+  $(k).oninput=function(){
+   C[k]=+this.value;
+   $('v_'+k).textContent=k==='cache'?C[k]+'%':(k==='sloT'||k==='sloI')?C[k]+' ms':C[k];
+   if(k==='bg')syncBg();
+   render();
+  };
+  $(k).onchange=function(){log('config: '+({prompt:'prompt = '+C.prompt+' tokens',out:'max_tokens = '+C.out,cache:'cached prefix = '+C.cache+'% of the prompt',bg:'other users running = '+C.bg,maxseq:'max_num_seqs = '+C.maxseq,sloT:'SLO TTFT <= '+C.sloT+' ms',sloI:'SLO mean ITL <= '+C.sloI+' ms'})[k])};
+ });
+ $('sendBtn').onclick=send;$('nbBtn').onclick=neighbour;
+ $('speed').onchange=function(){speed=+this.value};
+ $('pauseBtn').onclick=function(){paused=!paused;syncUi()};
+ $('reset').onclick=doReset;
+ window.addEventListener('resize',draw);
+}
+function startMsg(){log('model server started: continuous batching, prefill '+PF_OVER+' ms + '+PF_TOK+' ms per uncached token, decode step '+BASE_ITL+' ms for one sequence','a')}
+function doReset(){
+ rng=mk(seed);C=JSON.parse(JSON.stringify(DEF));S=fresh();CH=chFresh();paused=false;
+ $('events').innerHTML='';$('speed').value='2';speed=2;
+ syncUi();renderCh();render();startMsg();
+}
+function init(){
+ var cs=getComputedStyle(document.documentElement);
+ COL={acc:cs.getPropertyValue('--acc').trim(),acc2:cs.getPropertyValue('--acc2').trim(),ok:cs.getPropertyValue('--ok').trim(),bad:cs.getPropertyValue('--bad').trim()};
+ rng=mk(seed);C=JSON.parse(JSON.stringify(DEF));S=fresh();
+ wire();syncUi();renderCh();render();startMsg();
+ timer=setInterval(function(){if(!paused){adv(40*speed);render()}},40);
+}
+window.__sim={
+ run:function(ms){var n=Math.ceil(ms/50),i;for(i=0;i<n;i++)adv(Math.min(50,ms-i*50));render()},
+ tick:function(n){this.run((n||1)*50)},
+ stop:function(){clearInterval(timer);timer=null},
+ predict:predict,
+ state:function(){
+  var f=S.focus,l=S.done.slice(-GP_N);
+  return{t:S.t,queue:S.q.length,running:S.run.length,util:util(),good:goodput(),srvTps:srvTps(),total:S.total,
+   sumToks:S.recent.reduce(function(a,r){return a+r.toks.length},0),recentAll:S.recent.length,overlap:S.overlap,
+   step:CH.step,stage:CH.stage,done:CH.done.slice(),success:CH.success,paused:paused,last:S.last,
+   focus:f?{state:f.state,ttft:f.toks.length?f.toks[0]-f.arr:null,toks:f.toks.length,out:f.out,unc:f.unc,cached:f.cached,end:f.end,arr:f.arr,pfS:f.pfS,pfE:f.pfE}:null,
+   doneList:S.done.slice(),nbMaxGap:(function(){var m=0;S.done.forEach(function(r){if(r.kind!=='nb')m=Math.max(m,r.max)});return m})(),cfg:JSON.parse(JSON.stringify(C))}
+ }
+};
+init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prefill/Decode Disaggregation Playground</title>
+<style>
+  :root{
+    --bg:#0d1220; --panel:#151c2e; --panel2:#111827; --line:#26324e; --line2:#1c2740;
+    --txt:#dbe4f5; --dim:#8494b3; --faint:#5a6a8c;
+    --accent:#4cc9f0; --accent2:#7b6cf6;
+    --ok:#3ddc97; --warn:#f5b942; --bad:#ff6b6b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{font-size:clamp(10.5px,0.4vw + 9.1px,16px)}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--txt);
+    font:1rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+  #app{display:flex;flex-direction:column;height:100%;padding:8px 10px;gap:6px}
+
+  header{display:flex;align-items:center;gap:12px;flex:0 0 auto;flex-wrap:wrap}
+  header h1{font-size:1.05rem;font-weight:650;letter-spacing:.2px;white-space:nowrap}
+  header h1 b{color:var(--accent)}
+  #hsub{margin-left:auto;font-family:var(--mono);font-size:.8rem;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}
+  #reset{background:none;border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:3px 9px;font-size:.88rem;cursor:pointer;min-height:24px;flex:0 0 auto}
+  #reset:hover{color:var(--txt);border-color:var(--faint)}
+
+  #challenge{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;
+    background:linear-gradient(90deg,rgba(123,108,246,.14),rgba(76,201,240,.07));
+    border:1px solid #3a3f6e;border-radius:8px;padding:4px 11px;min-height:30px;cursor:default}
+  #challenge .tag{font-size:.8rem;font-weight:700;letter-spacing:.8px;color:var(--accent2);text-transform:uppercase;white-space:nowrap}
+  #challenge .steps{display:flex;gap:5px}
+  #challenge .dot{width:1.3rem;height:1.3rem;border-radius:50%;border:1.5px solid var(--faint);font-size:.76rem;display:flex;align-items:center;justify-content:center;color:var(--faint);font-weight:700}
+  #challenge .dot.cur{border-color:var(--accent);color:var(--accent)}
+  #challenge .dot.done{border-color:var(--ok);background:rgba(61,220,151,.15);color:var(--ok)}
+  #challenge .txt{flex:1 1 20rem;color:var(--txt);font-size:.92rem;min-width:0;line-height:1.3}
+  #challenge .txt code{font-family:var(--mono);font-size:.84rem;color:var(--accent);background:rgba(76,201,240,.08);padding:0 4px;border-radius:4px}
+  #challenge .txt .pv{font-size:.8rem;color:var(--faint);margin-left:6px}
+  #challenge.success{background:linear-gradient(90deg,rgba(61,220,151,.16),rgba(61,220,151,.05));border-color:#2c7a5b}
+  #challenge.success .tag{color:var(--ok)}
+  #challenge .predict{flex:1 1 100%;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:1px 0 3px}
+  #challenge .chip{cursor:pointer;border:1px solid #3a3f6e;border-radius:999px;padding:2px 11px;font-size:.85rem;color:var(--txt);background:rgba(76,201,240,.06);user-select:none}
+  #challenge .chip:hover{border-color:var(--accent);background:rgba(76,201,240,.16)}
+
+  #main{flex:1 1 auto;display:grid;grid-template-columns:clamp(236px,19rem,330px) 1fr;gap:6px;min-height:0}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-height:0;overflow:auto}
+  .panel h2{font-size:.78rem;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--dim);margin-bottom:5px;display:flex;gap:8px;align-items:center}
+  .panel h2 span.sub{font-weight:400;letter-spacing:0;text-transform:none;color:var(--faint)}
+
+  /* controls (interactive) */
+  #controls .ctl{margin-bottom:7px}
+  #controls .cl{display:flex;justify-content:space-between;font-size:.84rem;color:var(--dim)}
+  #controls .cl b{color:var(--txt);font-family:var(--mono)}
+  #controls .hint{font-size:.74rem;color:var(--faint)}
+  #controls input[type=range]{width:100%;cursor:pointer;accent-color:var(--accent);height:1.1rem}
+  #controls input[type=range]:hover{filter:brightness(1.25)}
+  .seg{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+  .seg button{flex:1 1 auto;background:var(--panel2);border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:3px 6px;font-size:.8rem;cursor:pointer;min-height:24px}
+  .seg button:hover{border-color:var(--accent);color:var(--txt)}
+  .seg button.on{border-color:var(--accent);color:var(--accent);background:rgba(76,201,240,.1)}
+
+  /* right column (read-only outputs) */
+  #right{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+  #right *{cursor:default}
+  #verdict{flex:0 0 auto;border-radius:8px;padding:6px 11px;border:1px solid var(--line);background:var(--panel)}
+  #verdict .vh{font-size:1rem;font-weight:700;letter-spacing:.3px}
+  #verdict .vr{font-size:.84rem;color:var(--dim);margin-top:2px;line-height:1.35}
+  #verdict.win{border-color:#2c7a5b;background:linear-gradient(90deg,rgba(61,220,151,.14),rgba(61,220,151,.03))}
+  #verdict.win .vh{color:var(--ok)}
+  #verdict.lose{border-color:#8a3b3b;background:linear-gradient(90deg,rgba(255,107,107,.14),rgba(255,107,107,.03))}
+  #verdict.lose .vh{color:var(--bad)}
+  #verdict.same .vh{color:var(--accent)}
+  #verdict.mixed{border-color:#8a6d2c;background:linear-gradient(90deg,rgba(245,185,66,.13),rgba(245,185,66,.03))}
+  #verdict.mixed .vh{color:var(--warn)}
+
+  #mwrap{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:6px}
+  table{border-collapse:collapse;width:100%;font-size:.8rem}
+  th{font-weight:600;color:var(--faint);text-align:right;padding:1px 5px;font-size:.72rem;text-transform:uppercase;letter-spacing:.5px}
+  th:first-child,td:first-child{text-align:left}
+  td{padding:1px 5px;text-align:right;font-family:var(--mono);border-top:1px solid var(--line2);white-space:nowrap}
+  td:first-child{font-family:inherit;color:var(--dim)}
+  td.b{color:var(--ok)} td.w{color:var(--bad)} td.s{color:var(--faint)}
+  #pods .row{display:flex;min-width:0;align-items:center;gap:4px;margin-bottom:4px;flex-wrap:wrap}
+  #pods .lab{font-size:.74rem;color:var(--faint);width:5.2rem;flex:0 0 auto}
+  .pod{display:inline-block;vertical-align:middle;margin-right:2px;width:1.05rem;height:1.5rem;border:1px solid var(--line);border-radius:3px;position:relative;overflow:hidden;background:var(--panel2)}
+  .pod i{position:absolute;left:0;right:0;bottom:0;background:var(--faint);display:block}
+  .pod.pre i{background:var(--accent)} .pod.dec i{background:var(--ok)} .pod.agg i{background:var(--accent2)}
+  .pod.hot{border-color:var(--bad)}
+
+  #lanes{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;gap:6px;min-height:0}
+  .lanebox{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 8px;overflow:auto;min-height:0}
+  .lanebox h3{font-size:.76rem;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);margin-bottom:3px;display:flex;justify-content:space-between;gap:6px}
+  .lane{display:flex;align-items:center;gap:5px;margin-bottom:2px}
+  .lane .ln{flex:0 0 5.6rem;font-size:.7rem;font-family:var(--mono);color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lane .tr{position:relative;flex:1 1 auto;height:.85rem;background:var(--panel2);border-radius:3px;overflow:hidden}
+  .tr span{position:absolute;top:0;bottom:0;display:block;transition:left .25s,width .25s}
+  .tr .q{background:repeating-linear-gradient(45deg,#2a3555,#2a3555 3px,#1f2944 3px,#1f2944 6px)}
+  .tr .pf{background:var(--accent)}
+  .tr .xf{background:var(--warn)}
+  .tr .dc{background:rgba(61,220,151,.55)}
+  .tr .st{background:var(--bad);width:2px;z-index:2}
+  .tr .ft{background:#fff;width:2px;z-index:3}
+  .legend{font-size:.7rem;color:var(--faint);display:flex;gap:9px;flex-wrap:wrap;margin-bottom:2px}
+  .legend b{display:inline-block;width:.7rem;height:.7rem;border-radius:2px;vertical-align:-1px;margin-right:3px}
+  .axis{display:flex;justify-content:space-between;font-size:.68rem;color:var(--faint);font-family:var(--mono);margin-left:6.1rem}
+
+  #events{flex:0 0 clamp(80px,19vh,170px);display:flex;flex-direction:column;padding:5px 10px;overflow:hidden}
+  #events,#events *{cursor:default}
+  #events h2{margin-bottom:3px;flex-wrap:wrap}
+  #note{font-size:.74rem;color:var(--faint);font-weight:400;text-transform:none;letter-spacing:0;margin-left:auto}
+  #evList{flex:1 1 auto;overflow:auto;font-family:var(--mono);font-size:.76rem;line-height:1.4}
+  #evList .ev{white-space:pre-wrap;color:var(--dim)}
+  #evList .ev .tg{color:var(--accent2)}
+  #evList .ev.ok{color:var(--ok)} #evList .ev.bad{color:var(--bad)} #evList .ev.warn{color:var(--warn)}
+  #notebar{display:flex;gap:6px;align-items:center;margin-bottom:3px;flex:0 0 auto}
+  #notebar,#notebar *{cursor:auto}
+  #notebar input{flex:1 1 auto;min-width:0;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:5px;padding:2px 7px;font-size:.82rem;cursor:text}
+  #notebar input:hover,#notebar input:focus{border-color:var(--accent);outline:none}
+  #notebar button{background:var(--panel2);border:1px solid var(--line);color:var(--dim);border-radius:5px;padding:2px 9px;font-size:.8rem;cursor:pointer}
+  #notebar button:hover{border-color:var(--accent);color:var(--txt)}
+
+  #foot{flex:0 0 auto;font-size:.72rem;color:var(--faint);line-height:1.35;cursor:default}
+
+  @media (max-width:620px){
+    body{overflow:auto}
+    #app{height:auto;min-height:100%}
+    #main{grid-template-columns:1fr}
+    #mwrap,#lanes{grid-template-columns:1fr}
+    #events{flex:0 0 160px}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><b>Prefill/decode</b> disaggregation — when does separating them pay off?</h1>
+    <span id="hsub" title="Read-only status line">same workload · same hardware · two layouts</span>
+    <button id="reset" title="Reset the simulator to its starting state">↺ Reset</button>
+  </header>
+
+  <div id="challenge">
+    <span class="tag">Try this</span>
+    <span class="steps"><span class="dot" id="d1">1</span><span class="dot" id="d2">2</span><span class="dot" id="d3">3</span></span>
+    <span class="txt" id="chTxt"></span>
+    <div class="predict" id="chPredict"></div>
+  </div>
+
+  <div id="main">
+    <div class="panel" id="controls">
+      <h2>Workload and hardware <span class="sub">· drag to change</span></h2>
+
+      <div class="ctl" title="Total GPU pods. Both layouts get exactly this many, so the hardware is equal.">
+        <div class="cl">total pods N <span><b id="nVal">8</b></span></div>
+        <input type="range" id="nRange" min="2" max="16" step="1" value="8">
+      </div>
+      <div class="ctl" title="How many of the N pods are prefill pods in the disaggregated layout. The rest are decode pods (P + D = N).">
+        <div class="cl">prefill pods P <span><b id="pVal">2</b> · decode D <b id="dVal">6</b></span></div>
+        <input type="range" id="pRange" min="1" max="7" step="1" value="2">
+        <div class="cl"><span class="hint">aggregated mode ignores this split</span></div>
+      </div>
+      <div class="ctl" title="Mean prompt length. Prefill time scales with it, and so does the KV cache that has to cross the network.">
+        <div class="cl">prompt length <span><b id="prVal">300</b> tok</span></div>
+        <input type="range" id="prRange" min="0" max="9" step="1" value="2">
+        <div class="seg" id="prChips">
+          <button data-i="2" title="Set prompt to about 300 tokens">chat</button>
+          <button data-i="6" title="Set prompt to about 4,000 tokens">RAG</button>
+          <button data-i="8" title="Set prompt to about 16,000 tokens">agent</button>
+        </div>
+      </div>
+      <div class="ctl" title="Mean output length. Decode time and how long a stream stays open scale with it.">
+        <div class="cl">output length <span><b id="ouVal">128</b> tok</span></div>
+        <input type="range" id="ouRange" min="0" max="6" step="1" value="3">
+      </div>
+      <div class="ctl" title="Mean new requests per second (Poisson arrivals, fixed seed).">
+        <div class="cl">arrival rate <span><b id="laVal">3</b> req/s</span></div>
+        <input type="range" id="laRange" min="0.5" max="20" step="0.5" value="3">
+      </div>
+      <div class="ctl">
+        <div class="cl">KV link speed <span><b id="liVal">100 GbE RDMA</b></span></div>
+        <div class="seg" id="liSeg">
+          <button data-v="1" title="1 GbE over TCP (about 0.11 GB/s). Test setups only.">1 GbE</button>
+          <button data-v="25" title="25 GbE (about 2.5 GB/s effective)">25 GbE</button>
+          <button data-v="100" class="on" title="100 GbE with RDMA (about 10 GB/s effective). The production path.">100 GbE RDMA</button>
+        </div>
+      </div>
+      <div class="ctl" title="KV cache bytes per 1,000 prompt tokens. Illustrative: about 128 MB for an 8B-class model in fp16 with grouped-query attention. Larger models and longer layers cost more.">
+        <div class="cl">KV size per 1k tok <span><b id="kvVal">128</b> MB</span></div>
+        <input type="range" id="kvRange" min="32" max="512" step="32" value="128">
+        <div class="cl"><span class="hint">illustrative, depends on model and dtype</span></div>
+      </div>
+      <div class="ctl" title="Switch the lane time axis: whole request, or zoomed to the time before the first token.">
+        <div class="cl">lane time axis</div>
+        <div class="seg" id="zmSeg">
+          <button data-v="full" class="on" title="Show each request from arrival to the end of its stream">whole request</button>
+          <button data-v="ttft" title="Zoom to the time before the first token, where prefill and transfer live">zoom to TTFT</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="right">
+      <div id="verdict"><div class="vh" id="vh">…</div><div class="vr" id="vr"></div></div>
+
+      <div id="mwrap">
+        <div class="panel" style="padding:5px 8px">
+          <table id="mt"><thead><tr><th>metric</th><th>Aggregated</th><th>Disaggregated</th><th>change</th></tr></thead><tbody></tbody></table>
+        </div>
+        <div class="panel" id="pods" style="padding:5px 8px">
+          <h2>Pods <span class="sub">· fill = busy share</span></h2>
+          <div class="row"><span class="lab">Aggregated</span><span id="podsA"></span></div>
+          <div class="row"><span class="lab">Disaggregated</span><span id="podsD"></span></div>
+          <div class="row"><span class="lab" style="width:auto;flex:1 1 auto;line-height:1.3">purple = prefill+decode · blue = prefill · green = decode · red outline = above 90% busy</span></div>
+        </div>
+      </div>
+
+      <div id="lanes">
+        <div class="lanebox"><h3><span>Aggregated · pods do both</span><span id="axA"></span></h3><div class="legend" id="lg1"></div><div id="laneA"></div></div>
+        <div class="lanebox"><h3><span>Disaggregated · P prefill + D decode</span><span id="axD"></span></h3><div class="legend" id="lg2"></div><div id="laneD"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="events">
+    <h2>Trace <span class="sub">— what the router and sidecar would log</span>
+      <span id="note">teaching model · illustrative constants · not a benchmark</span></h2>
+    <div id="notebar" title="Type a one-line explanation and press Enter. The challenge reads it.">
+      <span style="font-size:.76rem;color:var(--faint)">your note:</span>
+      <input id="noteIn" type="text" maxlength="200" placeholder="write one line into the log, for example why a result happened" title="Type a note and press Enter to add it to the log">
+      <button id="noteBtn" title="Add this note to the log">add to log</button>
+    </div>
+    <div id="evList"></div>
+  </div>
+
+  <div id="foot">Footnote: this is a synthetic teaching model with illustrative constants (8,000 prefill tok/s per pod, 15 ms + 0.5 ms per stream decode step, batch cap 32, no chunked prefill, one prefill at a time per pod, one shared link per prefill pod). It is not a benchmark and not a prediction for any hardware. Real KV transfer, scheduling and kernels are far more complicated.</div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var $=function(id){return document.getElementById(id)};
+
+  /* ---------------------------------------------------------------- constants (illustrative) */
+  var C={TPS:8000, STEP_BASE:15, STEP_PER:0.5, MAXB:32, H:45000, HS:2, STALL:80, HB:9000,
+         GBPS:{1:0.11,25:2.5,100:10}, LINKNAME:{1:'1 GbE (TCP)',25:'25 GbE',100:'100 GbE RDMA'}};
+  var PROMPTS=[100,200,300,500,1000,2000,4000,8000,16000,32000];
+  var OUTS=[16,32,64,128,256,512,1024];
+  var DEF={N:8,P:2,pi:2,oi:3,lam:3,link:100,kv:128,zoom:'full'};
+  var S={N:DEF.N,P:DEF.P,pi:DEF.pi,oi:DEF.oi,lam:DEF.lam,link:DEF.link,kv:DEF.kv,zoom:DEF.zoom};
+  var R=null;           /* last results {agg,dis,verdict} */
+
+  /* ---------------------------------------------------------------- workload (same for both modes) */
+  function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+  function workload(lam,pm,om){
+    var rnd=mulberry(317),t=0,out=[],id=0;
+    for(;;){
+      var u=rnd(),u2=rnd(),u3=rnd();
+      t+=-Math.log(1-u)/lam*1000;
+      if(t>=C.H)break;
+      out.push({id:id++,a:t,prompt:Math.max(16,Math.round(pm*(0.5+u2))),out:Math.max(2,Math.round(om*(0.5+u3)))});
+    }
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- simulation */
+  function simulate(mode,cfg,W){
+    var H=C.H,N=cfg.N,P=cfg.P,D=N-P;
+    var bw=C.GBPS[cfg.link];                     /* MB per ms == GB/s */
+    var reqs=W.map(function(w){return {id:w.id,a:w.a,prompt:w.prompt,out:w.out,ps:-1,pe:-1,xs:-1,xe:-1,adm:-1,ft:-1,end:-1,tok:0,last:-1,stalls:[],pp:-1,dp:-1}});
+    var hist=new Uint32Array(C.HB),nGaps=0,maxGap=0,nStall=0,tokens=0;
+    var pods=[],pre=[],dec=[],i;
+    function mk(kind,name){var p={kind:kind,name:name,q:[],act:[],cur:null,type:null,busy:Infinity,nic:0,pend:0,resv:0,work:0};pods.push(p);return p}
+    if(mode==='agg'){for(i=0;i<N;i++)pre.push(mk('agg','pod-'+i));}
+    else{for(i=0;i<P;i++)pre.push(mk('pre','prefill-'+i));for(i=0;i<D;i++)dec.push(mk('dec','decode-'+i));}
+
+    function emit(r,T){
+      r.tok++;
+      if(T<=H)tokens++;
+      if(r.tok===1){r.ft=T}
+      else{
+        var g=T-r.last;
+        if(T<=H){hist[Math.min(C.HB-1,Math.round(g))]++;nGaps++;if(g>maxGap)maxGap=g;
+          if(g>=C.STALL){nStall++;if(r.stalls.length<40)r.stalls.push([T-g,g])}}
+      }
+      r.last=T;
+    }
+    function stepMs(p){return C.STEP_BASE+C.STEP_PER*p.act.length}
+    function start(p,T){
+      var r;
+      if(p.kind==='agg'){
+        if(p.q.length&&p.act.length<C.MAXB){r=p.q.shift();r.ps=T;p.cur=r;p.type='pf';p.busy=T+r.prompt/C.TPS*1000;p.work+=p.busy-T;return}
+        if(p.act.length){p.type='dec';p.busy=T+stepMs(p);p.work+=(p.busy-T)*p.act.length/C.MAXB;return}
+      }else if(p.kind==='pre'){
+        if(p.q.length){r=p.q.shift();r.ps=T;p.cur=r;p.type='pf';p.busy=T+r.prompt/C.TPS*1000;p.work+=p.busy-T;return}
+      }else{
+        while(p.q.length&&p.act.length<C.MAXB){r=p.q.shift();r.adm=T;p.act.push(r)}
+        if(p.act.length){p.type='dec';p.busy=T+stepMs(p);p.work+=(p.busy-T)*p.act.length/C.MAXB;return}
+      }
+      p.type=null;p.busy=Infinity;
+    }
+    var pending=[];                               /* KV transfers in flight, sorted by xe */
+    function complete(p,T){
+      var r;
+      if(p.type==='pf'){
+        r=p.cur;p.cur=null;r.pe=T;p.pend-=r.prompt;
+        if(p.kind==='agg'){r.xs=r.xe=T;r.adm=T;p.act.push(r)}
+        else{
+          var mb=r.prompt/1000*cfg.kv;
+          r.xs=Math.max(T,p.nic);r.xe=r.xs+C.HS+mb/bw;p.nic=r.xe;
+          var k=pending.length;pending.push(r);
+          while(k>0&&pending[k-1].xe>r.xe){pending[k]=pending[k-1];k--}
+          pending[k]=r;
+        }
+      }else if(p.type==='dec'){
+        var keep=[];
+        for(var j=0;j<p.act.length;j++){r=p.act[j];emit(r,T);if(r.tok>=r.out)r.end=T;else keep.push(r)}
+        p.act=keep;
+      }
+    }
+    function adv(p,t){while(p.busy<=t){var T=p.busy;complete(p,T);start(p,T)}}
+    function kick(p,t){if(p.busy===Infinity)start(p,t)}
+    function least(list,f){var b=list[0],bv=f(b);for(var k=1;k<list.length;k++){var v=f(list[k]);if(v<bv){b=list[k];bv=v}}return b}
+
+    var ai=0,pi=0;
+    for(var t=0;t<=H;t++){
+      while(ai<reqs.length&&reqs[ai].a<=t){
+        var r=reqs[ai++];
+        if(mode==='agg'){
+          var pa=least(pre,function(p){return p.pend+200*p.act.length});
+          r.pp=pods.indexOf(pa);pa.pend+=r.prompt;pa.q.push(r);kick(pa,t);
+        }else{
+          var pp=least(pre,function(p){return p.pend}),dp=least(dec,function(p){return p.act.length+p.q.length+p.resv});
+          r.pp=pods.indexOf(pp);r.dp=pods.indexOf(dp);dp.resv++;pp.pend+=r.prompt;pp.q.push(r);kick(pp,t);
+        }
+      }
+      while(pi<pending.length&&pending[pi].xe<=t){
+        var q=pending[pi++],dd=pods[q.dp];dd.resv--;dd.q.push(q);kick(dd,t);
+      }
+      for(var k=0;k<pods.length;k++)adv(pods[k],t);
+    }
+
+    /* ---- stats */
+    function pct(arr,p){if(!arr.length)return 0;var x=Math.min(arr.length-1,Math.floor(p*arr.length));return arr[x]}
+    var tt=[],sq=0,sp=0,sx=0,sw=0,nc=0;
+    reqs.forEach(function(r){
+      if(r.ft>=0&&r.ft<=H){tt.push(r.ft-r.a);sq+=r.ps-r.a;sp+=r.pe-r.ps;sx+=r.xe-r.pe;sw+=r.ft-r.xe;nc++}
+      else tt.push(H-r.a);
+    });
+    tt.sort(function(a,b){return a-b});
+    function hp(p){var need=Math.ceil(p*nGaps),c=0;for(var b=0;b<C.HB;b++){c+=hist[b];if(c>=need&&nGaps)return b}return 0}
+    var done=reqs.filter(function(r){return r.end>=0&&r.end<=H}).length;
+    function util(list){return list.map(function(p){return Math.min(1,p.work/H)})}
+    var preU=util(pods.filter(function(p){return p.kind==='pre'||p.kind==='agg'})),decU=util(pods.filter(function(p){return p.kind==='dec'}));
+    var allU=util(pods);
+    return {mode:mode,reqs:reqs,pods:pods,
+      ttft50:pct(tt,.5),ttft95:pct(tt,.95),
+      cq:nc?sq/nc:0,cp:nc?sp/nc:0,cx:nc?sx/nc:0,cw:nc?sw/nc:0,
+      itl50:hp(.5),itl99:hp(.999),jit:Math.max(0,hp(.999)-hp(.5)),stallPct:nGaps?nStall/nGaps*100:0,maxGap:maxGap,nStall:nStall,
+      tput:tokens/(H/1000),done:done,total:reqs.length,util:allU,
+      uPre:preU.length?Math.max.apply(null,preU):0,uDec:decU.length?Math.max.apply(null,decU):0,
+      uPreMean:preU.length?preU.reduce(function(a,b){return a+b},0)/preU.length:0,
+      uDecMean:decU.length?decU.reduce(function(a,b){return a+b},0)/decU.length:0};
+  }
+
+  /* ---------------------------------------------------------------- verdict */
+  function cmp(a,b,floor,lowerBetter){
+    var d=b-a,tol=Math.max(0.05*Math.abs(a),floor);
+    if(Math.abs(d)<=tol)return 0;
+    return (lowerBetter?d<0:d>0)?1:-1;
+  }
+  function f0(x){return Math.round(x).toLocaleString('en-US')}
+  function verdict(a,d,cfg){
+    var v={ttft:cmp(a.ttft50,d.ttft50,10,true),itl:cmp(a.itl99,d.itl99,10,true),tput:cmp(a.tput,d.tput,0,false)};
+    var pos=(v.ttft>0)+(v.itl>0)+(v.tput>0),neg=(v.ttft<0)+(v.itl<0)+(v.tput<0);
+    var kind=pos===0&&neg===0?'same':neg===0?'win':pos===0?'lose':'mixed';
+    var P=cfg.P,D=cfg.N-cfg.P,parts=[];
+    var saved=(a.cq+a.cw)-(d.cq+d.cw);
+    if(v.itl>0)parts.push('p99.9 inter-token latency falls from '+f0(a.itl99)+' to '+f0(d.itl99)+' ms: aggregated mode had '+f0(a.nStall)+' stalls of '+C.STALL+' ms or more (longest '+f0(a.maxGap)+' ms) because prefill ran on the same pods as the decode streams');
+    if(v.itl<0)parts.push('p99.9 inter-token latency rises from '+f0(a.itl99)+' to '+f0(d.itl99)+' ms: the '+D+' decode pods are '+Math.round(d.uDec*100)+'% busy and run bigger batches');
+    if(v.ttft<0){
+      if(d.cq-a.cq>Math.max(d.cx,50))parts.push('TTFT p50 rises '+f0(d.ttft50-a.ttft50)+' ms: the prefill pool has only P='+P+' pods to absorb bursts (queue +'+f0(d.cq-a.cq)+' ms, busiest prefill pod '+Math.round(d.uPre*100)+'% busy)');
+      else parts.push('TTFT p50 rises '+f0(d.ttft50-a.ttft50)+' ms: transfer time '+f0(d.cx)+' ms exceeds the prefill interference saved ('+f0(Math.max(0,saved))+' ms of queueing and stall wait)');
+    }
+    if(v.ttft>0)parts.push('TTFT p50 falls '+f0(a.ttft50-d.ttft50)+' ms: queueing behind busy pods drops by '+f0(Math.max(0,saved))+' ms and the '+f0(d.cx)+' ms transfer costs less than that');
+    if(v.tput<0)parts.push('throughput is '+Math.round((1-d.tput/a.tput)*100)+'% lower: '+(d.uDec>=d.uPre?'the decode pool':'the prefill pool')+' is the limit');
+    if(v.tput>0)parts.push('throughput is '+Math.round((d.tput/a.tput-1)*100)+'% higher: aggregated pods lose capacity to stalls and queueing');
+    if(kind==='same')parts.push('every number is within 5% (or 10 ms): at this load prefill and decode seldom collide, and the transfer ('+f0(d.cx)+' ms) plus the fixed P/D split costs about what it saves');
+    var head={win:'Disaggregation WINS',lose:'Disaggregation LOSES',same:'No meaningful difference',mixed:'Mixed: wins on some numbers, loses on others'}[kind];
+    return {kind:kind,v:v,head:head,reason:parts.join('. ')+'.'};
+  }
+
+  /* ---------------------------------------------------------------- render */
+  function ms(x){return x>=10000?(x/1000).toFixed(1)+' s':f0(x)+' ms'}
+  function row(name,av,dv,cls){return '<tr><td>'+name+'</td><td>'+av+'</td><td>'+dv+'</td><td class="'+(cls||'s')+'">'+(cls==='n'?'':'')+'</td></tr>'}
+  function delta(a,b,lowerBetter,unitFloor){
+    if(a===0&&b===0)return ['s','0'];
+    var d=b-a,pc=a?d/a*100:0;
+    var c=cmp(a,b,unitFloor,lowerBetter);
+    return [c>0?'b':c<0?'w':'s',(d>=0?'+':'')+Math.round(pc)+'%'];
+  }
+  function renderTable(a,d){
+    var rows=[
+      ['TTFT p50',ms(a.ttft50),ms(d.ttft50),delta(a.ttft50,d.ttft50,true,10)],
+      ['TTFT p95',ms(a.ttft95),ms(d.ttft95),delta(a.ttft95,d.ttft95,true,10)],
+      ['  queue / prefill / transfer',f0(a.cq)+' / '+f0(a.cp)+' / 0',f0(d.cq)+' / '+f0(d.cp)+' / '+f0(d.cx),['s','mean ms']],
+      ['ITL p50',f0(a.itl50)+' ms',f0(d.itl50)+' ms',delta(a.itl50,d.itl50,true,10)],
+      ['ITL p99.9 (worst 0.1%)',f0(a.itl99)+' ms',f0(d.itl99)+' ms',delta(a.itl99,d.itl99,true,10)],
+      ['stalled tokens (gap ≥'+C.STALL+' ms)',a.stallPct.toFixed(2)+'%',d.stallPct.toFixed(2)+'%',['s','']],
+      ['ITL jitter (p99.9−p50)',f0(a.jit)+' ms',f0(d.jit)+' ms',delta(a.jit,d.jit,true,10)],
+      ['throughput',f0(a.tput)+' tok/s',f0(d.tput)+' tok/s',delta(a.tput,d.tput,false,0)],
+      ['requests finished',a.done+' / '+a.total,d.done+' / '+d.total,['s','']]
+    ];
+    $('mt').querySelector('tbody').innerHTML=rows.map(function(r){return '<tr><td>'+r[0].replace(/^ +/,'&nbsp;&nbsp;')+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td class="'+r[3][0]+'">'+r[3][1]+'</td></tr>'}).join('');
+  }
+  function renderPods(a,d){
+    function fill(el,pods,cls){
+      el.innerHTML='';
+      pods.forEach(function(p,i){
+        var u=Math.min(1,p.work/C.H),e=document.createElement('span');
+        e.className='pod '+cls(p)+(u>0.9?' hot':'');
+        e.title=p.name+' · '+p.kind.replace('pre','prefill').replace('dec','decode').replace('agg','prefill + decode')+' · '+Math.round(u*100)+'% busy';
+        e.innerHTML='<i style="height:'+Math.round(u*100)+'%"></i>';
+        el.appendChild(e);
+      });
+    }
+    fill($('podsA'),a.pods,function(){return 'agg'});
+    fill($('podsD'),d.pods,function(p){return p.kind});
+  }
+  function pickShown(a){
+    var ids=[],i;
+    for(i=0;i<a.reqs.length&&ids.length<8;i++)if(a.reqs[i].a>=4000)ids.push(i);
+    if(ids.length<8){ids=[];for(i=Math.max(0,a.reqs.length-8);i<a.reqs.length;i++)ids.push(i)}
+    return ids;
+  }
+  function niceMs(x){return x>=1000?(x/1000).toFixed(x>=10000?0:1)+' s':Math.round(x)+' ms'}
+  function renderLanes(a,d){
+    var ids=pickShown(a),H=C.H,Tmax=500;
+    var maxTt=0,maxLen=0;
+    ids.forEach(function(i){[a,d].forEach(function(m){var r=m.reqs[i];maxTt=Math.max(maxTt,(r.ft>=0?r.ft:H)-r.a);maxLen=Math.max(maxLen,(r.end>=0?r.end:H)-r.a)})});
+    Tmax=S.zoom==='ttft'?Math.max(300,maxTt*1.6):Math.min(12000,Math.max(1000,maxLen*1.03));
+    function lane(m,id){
+      var r=m.reqs[id],h='';
+      function seg(cls,s,e,tip){
+        if(s<0||e<=s)return;
+        var l=(s-r.a)/Tmax*100,w=(e-s)/Tmax*100;
+        if(l>=100)return;
+        w=Math.min(w,100-l);if(w<0.35)w=0.35;
+        h+='<span class="'+cls+'" style="left:'+l.toFixed(2)+'%;width:'+w.toFixed(2)+'%" title="'+tip+'"></span>';
+      }
+      var endT=r.end>=0?r.end:H;
+      seg('q',r.a,r.ps>=0?r.ps:H,'waiting for a prefill slot: '+niceMs((r.ps>=0?r.ps:H)-r.a));
+      if(r.ps>=0)seg('pf',r.ps,r.pe>=0?r.pe:H,'prefill: '+niceMs((r.pe>=0?r.pe:H)-r.ps));
+      if(m.mode==='dis'&&r.pe>=0)seg('xf',r.pe,r.xe,'KV transfer: '+niceMs(r.xe-r.pe)+' ('+f0(r.prompt/1000*S.kv)+' MB)');
+      if(r.adm>=0)seg('dc',r.adm,endT,'decode stream: '+niceMs(endT-r.adm));
+      else if(r.xe>=0)seg('q',r.xe,H,'waiting for a decode slot');
+      if(m.mode==='dis'&&r.adm>r.xe)seg('q',r.xe,r.adm,'waiting for a decode slot: '+niceMs(r.adm-r.xe));
+      r.stalls.forEach(function(s){var l=(s[0]-r.a)/Tmax*100;if(l<100)h+='<span class="st" style="left:'+l.toFixed(2)+'%" title="inter-token stall: '+f0(s[1])+' ms"></span>'});
+      if(r.ft>=0){var lf=(r.ft-r.a)/Tmax*100;if(lf<100)h+='<span class="ft" style="left:'+lf.toFixed(2)+'%" title="first token: TTFT '+niceMs(r.ft-r.a)+'"></span>'}
+      var lab='#'+r.id+' '+(r.prompt>=1000?(r.prompt/1000).toFixed(1)+'k':r.prompt)+'→'+r.out;
+      return '<div class="lane"><span class="ln" title="request '+r.id+': prompt '+r.prompt+' tok, output '+r.out+' tok">'+lab+'</span><span class="tr">'+h+'</span></div>';
+    }
+    $('laneA').innerHTML=ids.map(function(i){return lane(a,i)}).join('');
+    $('laneD').innerHTML=ids.map(function(i){return lane(d,i)}).join('');
+    var ax='0 … '+niceMs(Tmax)+' from arrival';
+    $('axA').textContent=ax;$('axD').textContent=ax;
+    var lg1='<span><b style="background:#2a3555"></b>queue</span><span><b style="background:var(--accent)"></b>prefill</span><span><b style="background:rgba(61,220,151,.55)"></b>decode stream</span><span><b style="background:var(--bad)"></b>stall ≥'+C.STALL+' ms</span><span><b style="background:#fff"></b>first token</span>';
+    $('lg1').innerHTML=lg1;
+    $('lg2').innerHTML=lg1.replace('<span><b style="background:rgba(61,220,151,.55)">','<span><b style="background:var(--warn)"></b>KV transfer</span><span><b style="background:rgba(61,220,151,.55)">');
+  }
+
+  /* ---------------------------------------------------------------- log */
+  function logEv(cls,tag,msg){
+    var el=document.createElement('div');el.className='ev '+(cls||'');
+    var n=new Date(),ts=('0'+n.getMinutes()).slice(-2)+':'+('0'+n.getSeconds()).slice(-2);
+    el.innerHTML='<span class="tg">'+ts+' '+tag+'</span>  ';
+    el.appendChild(document.createTextNode(msg));
+    var L=$('evList');L.appendChild(el);
+    while(L.children.length>250)L.removeChild(L.firstChild);
+    L.scrollTop=L.scrollHeight;
+  }
+  function traceSample(){
+    if(!R)return;
+    var a=R.agg,d=R.dis,ids=pickShown(a);
+    var best=ids.slice().sort(function(x,y){return a.reqs[x].prompt-a.reqs[y].prompt})[Math.floor(ids.length/2)];
+    var ra=a.reqs[best],rd=d.reqs[best];
+    if(ra.pe<0||rd.xe<0)return;
+    logEv('','agg','req-'+ra.id+' router -> '+a.pods[ra.pp].name+' prefill '+f0(ra.prompt)+' tok took '+f0(ra.pe-ra.ps)+' ms; every stream on that pod paused for it; TTFT '+f0(ra.ft-ra.a)+' ms');
+    logEv('','disagg','req-'+rd.id+' router -> '+d.pods[rd.dp].name+' sidecar -> '+d.pods[rd.pp].name+' (max_tokens=1) prefill '+f0(rd.pe-rd.ps)+' ms; KV '+f0(rd.prompt/1000*S.kv)+' MB over '+C.LINKNAME[S.link]+' (NIXL) '+f0(rd.xe-rd.pe)+' ms; '+d.pods[rd.dp].name+' streams; TTFT '+f0(rd.ft-rd.a)+' ms');
+  }
+
+  /* ---------------------------------------------------------------- challenge */
+  var CH={step:1,done:[false,false,false],pred:[null,null,null],splits:{},note:null};
+  var CH_PREDICT=[
+    {q:'long prompts plus many open streams. Which layout shows spikes in <b>inter-token latency</b>?',
+     opts:['Disaggregated: the network hop adds jitter','Aggregated: prefill stalls decode on the same pod','Neither: same hardware, same jitter'],ok:1,
+     explain:'In aggregated mode a long prefill occupies the pod, so every stream on it waits for the whole prefill before its next token. Disaggregation moves prefill to other pods, so decode steps keep a steady rhythm.'},
+    {q:'you slow the link to 1 GbE. Which part of TTFT grows?',
+     opts:['The KV transfer (bytes divided by bandwidth)','The prefill compute','The decode queue'],ok:0,
+     explain:'Prefill compute does not depend on the network. The KV cache is hundreds of megabytes per long prompt, so time on the wire is size divided by bandwidth, and that is the block that grows.'},
+    {q:'short prompts, short outputs. How far apart are the two layouts?',
+     opts:['Disaggregation still wins by a lot','Aggregated wins by a lot','Within a few percent: little to separate'],ok:2,
+     explain:'A short prefill rarely collides with decode, so aggregated has little interference to avoid, while disaggregation still pays for a transfer and a fixed split. The benefit scales with prompt length and concurrency.'}
+  ];
+  var CH_TEXT=[
+    'Step 1 — Build a workload where <b>Aggregated shows ITL jitter above 100 ms</b> while <b>Disaggregated stays flat</b> (jitter under 25 ms). Try long prompts with concurrent streams (<code>RAG</code> or <code>agent</code>).',
+    'Step 2 — Make Disaggregated <b>LOSE on TTFT</b> by slowing the link (<code>1 GbE</code>), then <b>type why</b> into the note box in the trace and press Enter.',
+    'Step 3 — Go back to <b>short prompts</b> (≤ 500 tok) and <b>short outputs</b> (≤ 64 tok). Try at least two different <code>P</code> splits and stop on one where <b>every number is within 5%</b> (verdict: no meaningful difference).'
+  ];
+  var SUCCESS='Challenge complete. Disaggregation removes <b>prefill interference</b> from decode streams, and that matters when prompts are long and streams are many. It is <b>not free</b>: every request pays a KV transfer that grows with prompt size and shrinks with link speed, and the P/D split must match the load. With short prompts and short outputs there is little interference to remove, so the two layouts are nearly the same.';
+  function plain(s){return s.replace(/<[^>]*>/g,'')}
+  function pickPredict(idx){
+    if(CH.step>=4)return;var i=CH.step-1;if(CH.pred[i]!=null)return;
+    CH.pred[i]=idx;logEv('','predict','step '+CH.step+' - you predicted: "'+plain(CH_PREDICT[i].opts[idx])+'"');updateChallenge();
+  }
+  function predictVerdict(i){
+    var p=CH_PREDICT[i];if(!p||CH.pred[i]==null)return;
+    var right=CH.pred[i]===p.ok;
+    logEv(right?'ok':'warn','predict',(right?'Prediction right. ':'Not what you predicted - you said "'+plain(p.opts[CH.pred[i]])+'". ')+plain(p.explain));
+  }
+  function finish(i,msg){CH.done[i]=true;CH.step=i+2;predictVerdict(i);logEv('ok','try-this',msg);}
+  function cond1(){return R&&R.agg.jit>=100&&R.dis.jit<=25}
+  function cond2(){return R&&S.link<100&&R.verdict.v.ttft<0}
+  function cond3(){return R&&C_isShort()&&R.verdict.kind==='same'&&Object.keys(CH.splits).length>=2}
+  function C_isShort(){return PROMPTS[S.pi]<=500&&OUTS[S.oi]<=64}
+  function evalChallenge(){
+    if(!R)return;
+    if(CH.step===3)CH.splits[S.P]=1;
+    if(CH.step===1&&cond1())finish(0,'Step 1 done - aggregated ITL jitter is '+f0(R.agg.jit)+' ms (longest stall '+f0(R.agg.maxGap)+' ms) while disaggregated stays at '+f0(R.dis.jit)+' ms. Prefill was blocking decode on the same pod.');
+    else if(CH.step===3&&cond3())finish(2,'Step 3 done - at P='+S.P+' / D='+(S.N-S.P)+' both layouts are within 5% on every number. Disaggregation is not free and not always useful.');
+    updateChallenge();
+  }
+  function submitNote(){
+    var inp=$('noteIn'),txt=inp.value.trim();if(!txt)return;inp.value='';
+    logEv('','note',txt);CH.note=txt;
+    if(CH.step===2){
+      if(!cond2())logEv('warn','try-this','Your note is saved, but Disaggregated is not losing on TTFT right now. Slow the link first.');
+      else if(!/transfer|link|network|bandwidth|\bkv\b|gbe|nixl|rdma|wire|bytes/i.test(txt))logEv('warn','try-this','Name the cause: which block in the lane view grew, and why? Mention the transfer or the link.');
+      else finish(1,'Step 2 done - TTFT p50 is '+f0(R.dis.ttft50)+' ms vs '+f0(R.agg.ttft50)+' ms; mean KV transfer is '+f0(R.dis.cx)+' ms. The wire time is bytes divided by bandwidth.');
+    }
+    updateChallenge();
+  }
+  function updateChallenge(){
+    for(var i=1;i<=3;i++){var d=$('d'+i);d.className='dot'+(CH.done[i-1]?' done':CH.step===i?' cur':'');d.textContent=CH.done[i-1]?'✓':i}
+    var box=$('challenge'),txt=$('chTxt'),pr=$('chPredict');
+    if(CH.step>=4){box.classList.add('success');txt.innerHTML=SUCCESS;pr.innerHTML='';return}
+    box.classList.remove('success');
+    var i2=CH.step-1,p=CH_PREDICT[i2];
+    if(CH.pred[i2]==null){
+      txt.innerHTML='Step '+CH.step+' — <b>Predict first:</b> '+p.q;pr.innerHTML='';
+      p.opts.forEach(function(o,k){var c=document.createElement('span');c.className='chip';c.textContent=o;c.title='Lock in this prediction, then try it';c.addEventListener('click',function(){pickPredict(k)});pr.appendChild(c)});
+    }else{
+      txt.innerHTML=CH_TEXT[i2]+' <span class="pv">(you predicted: '+plain(p.opts[CH.pred[i2]])+')</span>';pr.innerHTML='';
+    }
+  }
+
+  /* ---------------------------------------------------------------- recompute + wiring */
+  function recompute(){
+    var W=workload(S.lam,PROMPTS[S.pi],OUTS[S.oi]);
+    var cfg={N:S.N,P:S.P,link:S.link,kv:S.kv};
+    var a=simulate('agg',cfg,W),d=simulate('dis',cfg,W);
+    d.mode='dis';
+    R={agg:a,dis:d,verdict:verdict(a,d,cfg),W:W};
+    var v=R.verdict,box=$('verdict');
+    box.className=v.kind;$('vh').textContent=v.head;$('vr').textContent=v.reason;
+    renderTable(a,d);renderPods(a,d);renderLanes(a,d);
+    $('hsub').textContent=W.length+' requests over '+(C.H/1000)+' s · N='+S.N+' · P='+S.P+' / D='+(S.N-S.P);
+    evalChallenge();
+  }
+  var rafPending=false;
+  function schedule(){if(rafPending)return;rafPending=true;requestAnimationFrame(function(){rafPending=false;recompute()})}
+  function syncUI(){
+    $('nVal').textContent=S.N;$('nRange').value=S.N;
+    $('pRange').max=S.N-1;$('pRange').value=S.P;$('pVal').textContent=S.P;$('dVal').textContent=S.N-S.P;
+    $('prVal').textContent=PROMPTS[S.pi].toLocaleString('en-US');$('prRange').value=S.pi;
+    $('ouVal').textContent=OUTS[S.oi];$('ouRange').value=S.oi;
+    $('laVal').textContent=S.lam;$('laRange').value=S.lam;
+    $('kvVal').textContent=S.kv;$('kvRange').value=S.kv;
+    $('liVal').textContent=C.LINKNAME[S.link];
+    [].forEach.call($('liSeg').children,function(b){b.classList.toggle('on',+b.dataset.v===S.link)});
+    [].forEach.call($('zmSeg').children,function(b){b.classList.toggle('on',b.dataset.v===S.zoom)});
+  }
+  function commit(label){
+    syncUI();recompute();
+    logEv('','set',label);
+    var v=R.verdict;
+    logEv(v.kind==='win'?'ok':v.kind==='lose'?'bad':v.kind==='mixed'?'warn':'','verdict',v.head+': '+v.reason);
+    traceSample();
+  }
+  function bind(id,key,fmt,isIdx){
+    var el=$(id);
+    el.addEventListener('input',function(){S[key]=+el.value;if(key==='N'&&S.P>S.N-1)S.P=S.N-1;syncUI();schedule()});
+    el.addEventListener('change',function(){S[key]=+el.value;if(key==='N'&&S.P>S.N-1)S.P=S.N-1;commit(fmt())});
+  }
+  bind('nRange','N',function(){return 'N = '+S.N+' pods (P='+S.P+', D='+(S.N-S.P)+')'});
+  bind('pRange','P',function(){return 'split P/D = '+S.P+'/'+(S.N-S.P)});
+  bind('prRange','pi',function(){return 'prompt length = '+PROMPTS[S.pi]+' tok'});
+  bind('ouRange','oi',function(){return 'output length = '+OUTS[S.oi]+' tok'});
+  bind('laRange','lam',function(){return 'arrival rate = '+S.lam+' req/s'});
+  bind('kvRange','kv',function(){return 'KV size = '+S.kv+' MB per 1k tok'});
+  [].forEach.call($('prChips').children,function(b){b.addEventListener('click',function(){S.pi=+b.dataset.i;commit('prompt length = '+PROMPTS[S.pi]+' tok')})});
+  [].forEach.call($('liSeg').children,function(b){b.addEventListener('click',function(){S.link=+b.dataset.v;commit('KV link = '+C.LINKNAME[S.link]+' ('+C.GBPS[S.link]+' GB/s effective)')})});
+  [].forEach.call($('zmSeg').children,function(b){b.addEventListener('click',function(){S.zoom=b.dataset.v;syncUI();recompute();logEv('','view','lane axis: '+(S.zoom==='full'?'whole request':'zoomed to TTFT'))})});
+  $('reset').addEventListener('click',function(){location.reload()});
+  $('noteBtn').addEventListener('click',submitNote);
+  $('noteIn').addEventListener('keydown',function(e){if(e.key==='Enter')submitNote()});
+
+  /* boot */
+  syncUI();updateChallenge();recompute();
+  logEv('','ready','router up with '+S.N+' pods: aggregated (all pods do both) vs disaggregated (P='+S.P+' prefill + D='+(S.N-S.P)+' decode). Same workload, same hardware.');
+  traceSample();
+
+  window.__sim={S:S,CH:CH,C:C,DEF:DEF,predict:pickPredict,submitNote:submitNote,
+    get R(){return R},
+    set:function(o){for(var k in o)S[k]=o[k];if(S.P>S.N-1)S.P=S.N-1;commit('set '+Object.keys(o).join(', '))},
+    note:function(t){$('noteIn').value=t;submitNote()},
+    recompute:recompute,PROMPTS:PROMPTS,OUTS:OUTS};
+})();
+</script>
+</body>
+</html>

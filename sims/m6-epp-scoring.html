@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Endpoint Picker Scoring Playground</title>
+<style>
+:root{--bg:#0b1220;--panel:#111b30;--panel2:#16233f;--line:#25365a;--tx:#dbe6fb;--mut:#8da2c8;--acc:#4fa3ff;--acc2:#b48cff;--ok:#3ecf8e;--warn:#f5b84a;--bad:#ff6b6b}
+*{box-sizing:border-box}
+html{font-size:clamp(10.5px,0.4vw + 9.1px,16px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;font-size:1rem}
+#app{height:100%;display:flex;flex-direction:column;gap:.4rem;padding:.5rem .6rem}
+header{display:flex;align-items:center;gap:.8rem;flex:0 0 auto}
+header h1{font-size:1.1rem;margin:0;font-weight:650}
+header .sub{color:var(--mut);font-size:.8rem}
+#clock{margin-left:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--mut);cursor:default}
+button,input,select,label.ctl{cursor:pointer}
+button{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:.4rem;padding:.3rem .7rem;font-size:.85rem}
+button:hover{border-color:var(--acc);background:#1b2c52}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#burstBtn{background:#1c4b86;border-color:var(--acc);font-weight:600}
+#burstBtn:hover{background:#2563b0}
+#challenge{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-left:.3rem solid var(--acc2);border-radius:.4rem;padding:.4rem .6rem;display:flex;gap:.7rem;align-items:flex-start}
+#challenge.success{border-left-color:var(--ok);background:#0f2a22}
+#dots{display:flex;gap:.3rem;padding-top:.2rem;cursor:default}
+.dot{width:.7rem;height:.7rem;border-radius:50%;border:2px solid var(--line);background:transparent}
+.dot.cur{border-color:var(--acc2);box-shadow:0 0 0 2px #b48cff44}
+.dot.done{background:var(--ok);border-color:var(--ok)}
+#chBody{flex:1;font-size:.88rem;line-height:1.35;cursor:default}
+#chBody b.t{color:var(--acc2)}
+#challenge.success #chBody b.t{color:var(--ok)}
+#chPred{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.3rem;align-items:center}
+#chPred button{font-size:.8rem;padding:.2rem .55rem}
+#chPred .skip{background:transparent;border-style:dashed;color:var(--mut)}
+#main{flex:1;min-height:0;display:grid;grid-template-columns:clamp(210px,19rem,330px) 1fr;gap:.5rem}
+#ctrls{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.5rem .6rem;overflow:auto;display:flex;flex-direction:column;gap:.45rem}
+#ctrls h2,#right h2{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:.2rem 0 .1rem;font-weight:600}
+.row{display:flex;align-items:center;gap:.4rem;font-size:.82rem}
+.row label{display:flex;align-items:center;gap:.35rem}
+.row input[type=range]{flex:1;min-width:0;accent-color:var(--acc)}
+.row .v{width:3.6rem;text-align:right;font-family:ui-monospace,Menlo,monospace;color:var(--acc);font-size:.78rem;cursor:default}
+.scorer{border:1px solid var(--line);border-radius:.35rem;padding:.3rem .4rem;background:var(--panel2)}
+.scorer .nm{font-family:ui-monospace,Menlo,monospace;font-size:.76rem}
+.scorer:hover{border-color:#3a5385}
+#baseWrap{border:1px dashed var(--warn);border-radius:.35rem;padding:.3rem .4rem;font-size:.82rem}
+#baseWrap:hover{background:#2a2410}
+.pk{display:flex;flex-direction:column;gap:.15rem;font-size:.8rem;font-family:ui-monospace,Menlo,monospace}
+.dim{opacity:.45}
+#right{min-width:0;min-height:0;display:flex;flex-direction:column;gap:.45rem}
+#pods{flex:0 0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:.45rem;cursor:default}
+#pods *{cursor:default}
+.pod{background:var(--panel);border:2px solid var(--line);border-radius:.4rem;padding:.35rem .45rem;font-size:.78rem;transition:border-color .25s,box-shadow .25s}
+.pod.win{border-color:var(--ok);box-shadow:0 0 0 2px #3ecf8e33}
+.pod .hd{display:flex;justify-content:space-between;font-weight:650;font-size:.85rem}
+.pod .hd .has{color:var(--acc2);font-size:.72rem;font-weight:500}
+.bar{height:.55rem;background:#0a1020;border-radius:.3rem;overflow:hidden;margin:.12rem 0 .25rem}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .15s}
+.bar.q i{background:var(--warn)}.bar.k i{background:var(--acc2)}
+.bar.hot i{background:var(--bad)}
+.lbl{display:flex;justify-content:space-between;color:var(--mut);font-size:.72rem}
+.lbl b{color:var(--tx);font-family:ui-monospace,Menlo,monospace;font-weight:500}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:.3rem;padding:0 .3rem;margin-right:.2rem;font-size:.7rem;color:var(--mut)}
+.chip.m{border-color:var(--acc2);color:var(--acc2)}
+#scoreWrap{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .5rem;cursor:default;overflow:auto}
+#scoreWrap *{cursor:default}
+#reqLine{font-size:.8rem;color:var(--mut);margin-bottom:.25rem}
+#reqLine b{color:var(--tx)}
+table{width:100%;border-collapse:collapse;font-size:.78rem}
+th{color:var(--mut);font-weight:600;text-align:left;padding:.15rem .3rem;border-bottom:1px solid var(--line);font-family:ui-monospace,Menlo,monospace;font-size:.7rem}
+td{padding:.2rem .3rem;border-bottom:1px solid #1a2a48;font-family:ui-monospace,Menlo,monospace;vertical-align:top}
+td small{display:block;color:var(--mut);font-size:.66rem}
+tr.win td{background:#12332a}
+tr.win td:first-child{border-left:.2rem solid var(--ok)}
+td.off{color:#4c5d80}
+td.tot{font-weight:700;color:var(--tx)}
+#bottom{flex:1;min-height:0;display:grid;grid-template-columns:minmax(14rem,26rem) 1fr;gap:.45rem}
+#stats,#evWrap{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.4rem .5rem;min-height:0;cursor:default}
+#stats *{cursor:default}
+#stats{overflow:auto}
+.dist{display:grid;grid-template-columns:3.2rem 1fr 4.8rem;gap:.3rem;align-items:center;font-size:.76rem;font-family:ui-monospace,Menlo,monospace;margin:.1rem 0}
+.dist .bar{margin:0}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:.25rem;margin-top:.35rem}
+.kv div{background:var(--panel2);border-radius:.3rem;padding:.2rem .4rem;font-size:.72rem;color:var(--mut)}
+.kv b{display:block;font-size:.95rem;color:var(--tx);font-family:ui-monospace,Menlo,monospace}
+#evWrap{display:flex;flex-direction:column}
+#events{flex:1;min-height:0;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.72rem;line-height:1.35;color:#9fb4dc;background:#080e1b;border-radius:.3rem;padding:.3rem .4rem}
+#events *{cursor:default}
+#events .a{color:var(--ok)}#events .w{color:var(--warn)}#events .p{color:var(--acc2)}
+footer{flex:0 0 auto;font-size:.7rem;color:var(--mut);line-height:1.3;cursor:default}
+@media (max-width:620px){
+ body{overflow:auto}
+ #app{height:auto}
+ #main,#bottom{grid-template-columns:1fr}
+ #pods{grid-template-columns:repeat(2,1fr)}
+ #ctrls{overflow:visible}
+ #events{max-height:12rem}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <header>
+  <h1>Endpoint Picker scoring</h1>
+  <span class="sub">filters, scorers, weights, picker</span>
+  <span id="clock" title="Read-only: simulated clock and age of the metrics the picker is reading">t=0.0s</span>
+  <button id="pauseBtn" title="Pause or resume the simulated clock">Pause</button>
+  <button id="reset" title="Return every control, pod and the challenge to the starting state">Reset</button>
+ </header>
+
+ <div id="challenge">
+  <div id="dots"><span class="dot cur"></span><span class="dot"></span><span class="dot"></span></div>
+  <div id="chBody"></div>
+ </div>
+
+ <div id="main">
+  <div id="ctrls">
+   <button id="burstBtn" title="Send 40 requests in the same instant, before any new metrics scrape">Send burst (40)</button>
+   <div id="baseWrap"><label class="ctl" title="Bypass the Endpoint Picker: a plain Kubernetes Service balances per connection, picking a backend at random"><input type="checkbox" id="baseline"> plain Service (random per connection)</label></div>
+   <h2>Picker</h2>
+   <div class="pk" id="pickers">
+    <label class="ctl" title="Highest total score wins (the v1.0.0 default picker). This model breaks ties at random; the real picker rotates through tied pods"><input type="radio" name="pk" value="max" checked> max-score-picker</label>
+    <label class="ctl" title="Ignore scores, choose a pod uniformly at random"><input type="radio" name="pk" value="random"> random-picker</label>
+    <label class="ctl" title="Choose at random with probability proportional to total score"><input type="radio" name="pk" value="weighted"> weighted-random-picker</label>
+   </div>
+   <h2>Scorers and weights</h2>
+   <div class="scorer"><div class="row"><label class="ctl" title="Turn this scorer on or off"><input type="checkbox" id="on_queue" checked><span class="nm">queue-scorer</span></label></div>
+    <div class="row"><input type="range" id="w_queue" min="0" max="5" step="0.5" value="2" title="Weight of queue-scorer"><span class="v" id="v_queue">2</span></div></div>
+   <div class="scorer"><div class="row"><label class="ctl" title="Turn this scorer on or off"><input type="checkbox" id="on_kv" checked><span class="nm">kv-cache-utilization-scorer</span></label></div>
+    <div class="row"><input type="range" id="w_kv" min="0" max="5" step="0.5" value="2" title="Weight of kv-cache-utilization-scorer"><span class="v" id="v_kv">2</span></div></div>
+   <div class="scorer"><div class="row"><label class="ctl" title="Turn this scorer on or off"><input type="checkbox" id="on_prefix" checked><span class="nm">prefix-cache-scorer</span></label></div>
+    <div class="row"><input type="range" id="w_prefix" min="0" max="5" step="0.5" value="3" title="Weight of prefix-cache-scorer"><span class="v" id="v_prefix">3</span></div></div>
+   <div class="scorer"><div class="row"><label class="ctl" title="Optional scorer. It uses the router's own count of in-flight tokens, which is never stale"><input type="checkbox" id="on_token"><span class="nm">token-load-scorer</span></label></div>
+    <div class="row"><input type="range" id="w_token" min="0" max="5" step="0.5" value="3" title="Weight of token-load-scorer"><span class="v" id="v_token">3</span></div></div>
+   <h2>Environment</h2>
+   <div class="row"><span style="width:5.2rem">staleness</span><input type="range" id="stale" min="0" max="3000" step="100" value="0" title="Age of the pod metrics the scorers read. 0 means live"><span class="v" id="v_stale">live</span></div>
+   <div class="row"><span style="width:5.2rem">arrivals/s</span><input type="range" id="rate" min="0" max="30" step="1" value="4" title="Requests arriving per second"><span class="v" id="v_rate">4</span></div>
+   <div class="row"><span style="width:5.2rem">long prompts</span><input type="range" id="long" min="0" max="100" step="5" value="25" title="Share of requests with a long prompt (1600 tokens, slow) instead of short (200 tokens)"><span class="v" id="v_long">25%</span></div>
+   <div class="row"><span style="width:5.2rem">prefix reuse</span><input type="range" id="reuse" min="0" max="100" step="5" value="20" title="Share of requests that start with one of three shared prefixes (A, B, C)"><span class="v" id="v_reuse">20%</span></div>
+  </div>
+
+  <div id="right">
+   <div id="pods"></div>
+   <div id="scoreWrap">
+    <div id="reqLine">No request scored yet. Send a burst or raise arrivals/s.</div>
+    <table id="score"></table>
+   </div>
+   <div id="bottom">
+    <div id="stats"></div>
+    <div id="evWrap"><h2>Router log (read-only)</h2><div id="events" aria-live="off"></div></div>
+   </div>
+  </div>
+ </div>
+ <footer>Teaching model of the scoring arithmetic, not the real router. All numbers are synthetic, pods process requests with made-up service times, and the real scorer formulas differ in detail. Plugin names and the default weights (queue 2, kv-cache 2, prefix 3) follow the llm-d v1.0.0 router chart.</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+var SLOTS=2,KVCAP=4000,DT=50,BURST=40,CACHECAP=2,HIT=0.6,GROUPS=['A','B','C'];
+var SHORT={ms:800,tok:200},LONG={ms:3200,tok:1600};
+var DEF={baseline:false,picker:'max',on:{queue:true,kv:true,prefix:true,token:false},w:{queue:2,kv:2,prefix:3,token:3},stale:0,rate:4,longPct:25,reusePct:20};
+var SC=['queue','kv','prefix','token'];
+var NAMES={queue:'queue-scorer',kv:'kv-cache-utilization-scorer',prefix:'prefix-cache-scorer',token:'token-load-scorer'};
+var PNAME={max:'max-score-picker',random:'random-picker',weighted:'weighted-random-picker'};
+var seed=(function(){var m=/seed=(\d+)/.exec(location.hash);return m?+m[1]:Math.floor(Math.random()*1e9)})();
+var rng,C,S,paused=false,timer=null;
+function mk(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function $(id){return document.getElementById(id)}
+function fresh(){
+ return {t:0,reqN:0,pods:[0,1,2,3].map(function(i){return{id:i,q:[],run:[],cache:[]}}),
+  snap:null,snapT:0,nextArr:0,counts:[0,0,0,0],picks:0,run:0,runPod:-1,maxRun:0,waits:[],
+  last:null,burstFlag:false,scoreDirty:true,warned:[false,false,false,false]};
+}
+function resetCtl(){C=JSON.parse(JSON.stringify(DEF))}
+function chFresh(){return{step:0,done:[false,false,false],pred:[null,null,null],herd:null,fixPicks:0,fixBad:false,success:false}}
+var CH=chFresh();
+/* ---------- challenge definition ---------- */
+var STEPS=[
+ {title:'Step 1',q:'A burst of 40 requests hits 4 pods through a random picker. What happens to the queues?',
+  opts:['They even out, because random spreads load fairly over many requests','One pod can pile up a long queue while another sits idle'],ok:1,
+  explain:'Random ignores live state, so ordinary variance lands on the queues. The picker never sees that a pod is already full.',
+  task:'Pick random-picker (or tick plain Service), then send bursts until one pod has a queue above 8 while another has an empty queue and a free slot.'},
+ {title:'Step 2',q:'Now max-score-picker with queue-scorer on. Under the same burst, how far apart do queue depths end up?',
+  opts:['About as uneven as random','Within a request or two, because each pick goes to the shortest queue','Perfectly zero, always'],ok:1,
+  explain:'The queue score is highest for the shortest queue, and each pick updates it. If one pod still hogs requests, a heavy prefix weight is pulling picks toward its cache.',
+  task:'Untick plain Service, choose max-score-picker with queue-scorer on, keep staleness low (300 ms or less), send a burst, and get all four queues within 2 of each other. Lower prefix-cache-scorer weight if one pod keeps winning.'},
+ {title:'Step 3',q:'Metrics are 1.5 s old and 40 requests arrive between two scrapes. Where do they go?',
+  opts:['Spread out, since every pick re-scores the pods','To the same pod, because every pick reads the same stale numbers','To none of them, the picker rejects the burst'],ok:1,
+  explain:'Between scrapes nobody tells the scorers that the quiet pod just received work, so it keeps winning. That is the herd effect. A scorer fed by the router\'s own in-flight count, or a picker that randomises, breaks the pattern without a faster scrape.',
+  task:'Raise staleness to 300 ms or more and send a burst until one pod gets 5 picks in a row. Then fix it without lowering staleness: use weighted-random-picker, or switch on token-load-scorer.'}
+];
+function renderCh(){
+ var el=$('chBody'),dots=$('dots'),i;
+ dots.innerHTML='';
+ for(i=0;i<3;i++){var d=document.createElement('span');d.className='dot'+(CH.done[i]?' done':(i===CH.step&&!CH.success?' cur':''));dots.appendChild(d)}
+ $('challenge').className=CH.success?'success':'';
+ if(CH.success){el.innerHTML='<b class="t">TRY THIS complete.</b> A random picker leaves queues to chance. Scoring on live state evens them out. Scoring on stale state sends the whole burst to one pod, and that is fixed by fresher inputs or by randomness, not by hoping.';return}
+ var s=STEPS[CH.step],p=CH.pred[CH.step],h='<b class="t">TRY THIS '+s.title+' of 3.</b> ';
+ if(p===null){
+  h+=s.q+'<div id="chPred">';
+  s.opts.forEach(function(o,k){h+='<button data-p="'+k+'" title="Predict before you try it. Your pick is logged and checked when the step completes">'+o+'</button>'});
+  h+='<button class="skip" data-p="skip" title="Skip the prediction and show the task">skip</button></div>';
+ }else{
+  h+=(p!=='skip'?'<span style="color:var(--mut)">(you predicted: '+s.opts[p]+')</span> ':'')+s.task;
+ }
+ el.innerHTML=h;
+ var bs=el.querySelectorAll('[data-p]');
+ for(i=0;i<bs.length;i++)bs[i].onclick=function(e){predict(e.currentTarget.getAttribute('data-p'))};
+}
+function predict(k){
+ if(CH.success)return;
+ CH.pred[CH.step]=(k==='skip')?'skip':+k;
+ if(k!=='skip')log('prediction logged: "'+STEPS[CH.step].opts[+k]+'"','p');
+ renderCh();
+}
+function completeStep(){
+ var s=STEPS[CH.step],p=CH.pred[CH.step];
+ CH.done[CH.step]=true;
+ var v=(p===null||p==='skip')?'no prediction made':(p===s.ok?'your prediction was right':'your prediction was not right');
+ log('step '+(CH.step+1)+' done ('+v+'). '+s.explain,'p');
+ if(CH.step===2){CH.success=true;log('TRY THIS complete','a')}
+ else{CH.step++;CH.herd=null;CH.fixPicks=0;CH.fixBad=false;S.burstFlag=false}
+ renderCh();
+}
+function sumQ(){return S.pods.reduce(function(a,p){return a+p.q.length},0)}
+function checkChallenge(){
+ if(CH.success)return;
+ var qs=S.pods.map(function(p){return p.q.length}),mx=Math.max.apply(0,qs),mn=Math.min.apply(0,qs);
+ if(CH.step===0){
+  if(C.baseline||C.picker==='random'){
+   var hog=S.pods.some(function(p){return p.q.length>8});
+   var idle=S.pods.some(function(p){return p.q.length===0&&p.run.length<SLOTS});
+   if(hog&&idle)completeStep();
+  }
+ }else if(CH.step===1){
+  if(!C.baseline&&C.picker==='max'&&C.on.queue&&C.w.queue>0&&C.stale<=300&&S.burstFlag&&sumQ()>=8&&mx-mn<=2)completeStep();
+ }else if(CH.step===2){
+  if(CH.herd&&CH.fixPicks>=16)completeStep();
+ }
+}
+function fixCfg(){
+ return CH.herd&&!C.baseline&&C.stale>=CH.herd.stale&&(C.picker==='weighted'||(C.picker==='max'&&C.on.token&&C.w.token>0));
+}
+function onPickChallenge(){
+ if(CH.step!==2||CH.success)return;
+ if(!CH.herd){
+  if(!C.baseline&&C.picker!=='random'&&C.stale>=300&&S.run>=5){CH.herd={stale:C.stale};CH.fixPicks=0;CH.fixBad=false;log('herd effect: '+S.run+' consecutive picks went to pod-'+S.runPod+' on metrics up to '+C.stale+' ms old','w')}
+ }else if(fixCfg()){
+  if(S.run>=5)CH.fixPicks=0;else CH.fixPicks++;
+ }
+}
+function cfgChanged(){
+ S.burstFlag=false;CH.fixPicks=0;CH.fixBad=false;
+}
+/* ---------- logging ---------- */
+function log(msg,cls){
+ var e=$('events'),d=document.createElement('div');
+ d.innerHTML='<span style="color:#5d7199">['+(S.t/1000).toFixed(1).padStart(5,' ')+'s]</span> '+(cls?'<span class="'+cls+'">'+msg+'</span>':msg);
+ e.appendChild(d);
+ while(e.childNodes.length>120)e.removeChild(e.firstChild);
+ e.scrollTop=e.scrollHeight;
+}
+/* ---------- model ---------- */
+function runTok(p){return p.run.reduce(function(a,r){return a+r.tok},0)}
+function allTok(p){return runTok(p)+p.q.reduce(function(a,r){return a+r.tok},0)}
+function kvOf(p){return Math.min(100,5+95*runTok(p)/KVCAP)}
+function takeSnap(){return S.pods.map(function(p){return{q:p.q.length,kv:kvOf(p)}})}
+function minmaxInv(v){var mx=Math.max.apply(0,v),mn=Math.min.apply(0,v);return v.map(function(x){return mx===mn?1:(mx-x)/(mx-mn)})}
+function newReq(){
+ var lg=rng()*100<C.longPct,T=lg?LONG:SHORT;
+ var grp=rng()*100<C.reusePct?GROUPS[Math.floor(rng()*3)]:null;
+ return{id:++S.reqN,long:lg,grp:grp,arr:S.t,tok:T.tok,svc:T.ms};
+}
+function enqueue(p,r){
+ if(p.run.length<SLOTS){r.rem=r.svc;r.start=S.t;recWait(0);p.run.push(r)}else p.q.push(r);
+}
+function recWait(w){S.waits.push({t:S.t,w:w})}
+function route(req){
+ var snapAge=0,rows=null,i,idx;
+ if(C.stale===0||!S.snap||S.t-S.snapT>=C.stale){S.snap=takeSnap();S.snapT=S.t}
+ snapAge=S.t-S.snapT;
+ if(C.baseline){idx=Math.floor(rng()*4)}
+ else{
+  var qv=S.snap.map(function(x){return x.q}),qs=minmaxInv(qv);
+  var tv=S.pods.map(allTok),ts=minmaxInv(tv);
+  rows=S.pods.map(function(p,i){
+   var hit=!!req.grp&&p.cache.indexOf(req.grp)>=0;
+   var raw={queue:qv[i],kv:S.snap[i].kv,prefix:hit,token:tv[i]};
+   var sc={queue:qs[i],kv:1-S.snap[i].kv/100,prefix:hit?1:0,token:ts[i]};
+   var tot=0,part={};
+   SC.forEach(function(k){var on=C.on[k]&&C.w[k]>0;part[k]=on?sc[k]*C.w[k]:null;if(on)tot+=part[k]});
+   return{raw:raw,sc:sc,part:part,tot:tot,live:p.q.length};
+  });
+  if(C.picker==='random')idx=Math.floor(rng()*4);
+  else if(C.picker==='weighted'){
+   var sum=rows.reduce(function(a,r){return a+r.tot},0);
+   if(sum<=0)idx=Math.floor(rng()*4);else{var x=rng()*sum;idx=3;for(i=0;i<4;i++){x-=rows[i].tot;if(x<0){idx=i;break}}}
+   rows.forEach(function(r){r.prob=sum>0?r.tot/sum:0.25});
+  }else{
+   var best=Math.max.apply(0,rows.map(function(r){return r.tot})),ties=[];
+   rows.forEach(function(r,i){if(r.tot>best-1e-9)ties.push(i)});
+   idx=ties[Math.floor(rng()*ties.length)];
+  }
+ }
+ var pod=S.pods[idx],hitNow=!!req.grp&&pod.cache.indexOf(req.grp)>=0;
+ if(hitNow)req.svc=Math.round(req.svc*HIT);
+ enqueue(pod,req);
+ if(req.grp&&!hitNow){pod.cache.push(req.grp);if(pod.cache.length>CACHECAP)pod.cache.shift()}
+ else if(hitNow){pod.cache.splice(pod.cache.indexOf(req.grp),1);pod.cache.push(req.grp)}
+ S.counts[idx]++;S.picks++;
+ if(S.runPod===idx)S.run++;else{S.runPod=idx;S.run=1}
+ if(S.run>S.maxRun)S.maxRun=S.run;
+ S.last={req:req,rows:rows,idx:idx,age:snapAge,picker:C.baseline?'plain Service':PNAME[C.picker],hit:hitNow};
+ S.scoreDirty=true;
+ var line='req#'+req.id+' '+(req.long?'long':'short')+' prefix='+(req.grp||'none')+' ';
+ if(rows)line+='filters=none 4/4 '+rows.map(function(r,i){return'p'+i+'='+r.tot.toFixed(2)}).join(' ')+' '+PNAME[C.picker]+' ';
+ else line+='kube-proxy picks a backend at random ';
+ line+='<span class="a">-> pod-'+idx+'</span>'+(C.stale>0?' <span style="color:#5d7199">(metrics '+snapAge+' ms old)</span>':'');
+ log(line);
+ onPickChallenge();
+}
+function tick(){
+ S.t+=DT;
+ S.pods.forEach(function(p,i){
+  var k;
+  for(k=p.run.length-1;k>=0;k--){p.run[k].rem-=DT;if(p.run[k].rem<=0)p.run.splice(k,1)}
+  while(p.run.length<SLOTS&&p.q.length){var r=p.q.shift();r.rem=r.svc;r.start=S.t;recWait(S.t-r.arr);p.run.push(r)}
+  if(p.q.length>8&&!S.warned[i]){S.warned[i]=true;log('pod-'+i+' queue depth '+p.q.length+' while others have '+S.pods.map(function(x){return x.q.length}).join('/'),'w')}
+  if(p.q.length<=2)S.warned[i]=false;
+ });
+ if(C.rate>0){
+  if(S.nextArr<=0)S.nextArr=-Math.log(1-rng())/C.rate*1000;
+  S.nextArr-=DT;
+  while(S.nextArr<=0){route(newReq());S.nextArr+=-Math.log(1-rng())/C.rate*1000}
+ }
+ checkChallenge();
+ render();
+}
+function burst(){
+ log('burst: '+BURST+' requests arrive in one instant (before the next metrics scrape)','w');
+ S.burstFlag=true;
+ for(var i=0;i<BURST;i++)route(newReq());
+ checkChallenge();render();
+}
+function p95(){
+ var a=S.waits.filter(function(x){return S.t-x.t<=10000}).map(function(x){return x.w}).sort(function(a,b){return a-b});
+ if(S.waits.length>400)S.waits=S.waits.slice(-300);
+ if(!a.length)return 0;
+ return a[Math.min(a.length-1,Math.ceil(a.length*0.95)-1)];
+}
+/* ---------- render ---------- */
+function f2(x){return x.toFixed(2)}
+function render(){
+ $('clock').textContent='t='+(S.t/1000).toFixed(1)+'s | metrics age '+(S.snap&&C.stale>0?(S.t-S.snapT)+' ms':'live');
+ var ph='';
+ S.pods.forEach(function(p,i){
+  var kv=kvOf(p),q=p.q.length,lastGrp=S.last&&S.last.req.grp;
+  var has=lastGrp&&p.cache.indexOf(lastGrp)>=0;
+  ph+='<div class="pod'+(S.last&&S.last.idx===i&&S.t-S.last.req.arr<600?' win':'')+'" title="Read-only: live state of pod-'+i+'">'+
+  '<div class="hd"><span>pod-'+i+'</span>'+(has?'<span class="has">holds prefix '+lastGrp+'</span>':'<span class="has"></span>')+'</div>'+
+  '<div class="lbl">waiting queue<b>'+q+'</b></div><div class="bar q'+(q>8?' hot':'')+'"><i style="width:'+Math.min(100,q/16*100)+'%"></i></div>'+
+  '<div class="lbl">running<b>'+p.run.length+'/'+SLOTS+'</b></div><div class="bar"><i style="width:'+(p.run.length/SLOTS*100)+'%"></i></div>'+
+  '<div class="lbl">KV cache<b>'+Math.round(kv)+'%</b></div><div class="bar k'+(kv>85?' hot':'')+'"><i style="width:'+kv+'%"></i></div>'+
+  '<div class="lbl">in-flight tokens<b>'+allTok(p)+'</b></div>'+
+  '<div style="margin-top:.2rem">'+(p.cache.length?p.cache.map(function(g){return'<span class="chip'+(g===lastGrp?' m':'')+'">'+g+'</span>'}).join(''):'<span class="chip">cold</span>')+'</div></div>';
+ });
+ $('pods').innerHTML=ph;
+ if(S.scoreDirty){renderScore();S.scoreDirty=false}
+ renderStats();
+}
+function renderScore(){
+ var L=S.last,t=$('score'),rl=$('reqLine');
+ if(!L){t.innerHTML='';return}
+ var r=L.req;
+ rl.innerHTML='Last request <b>#'+r.id+'</b> ('+(r.long?'long':'short')+' prompt, prefix <b>'+(r.grp||'none')+'</b>) scored on metrics <b>'+(C.stale===0&&L.age===0?'live':L.age+' ms old')+'</b>. Picked by <b>'+L.picker+'</b> -> <b>pod-'+L.idx+'</b>.';
+ if(!L.rows){t.innerHTML='<tr><td>Plain Service: kube-proxy chose pod-'+L.idx+' at random when the connection opened. No filters, no scorers, no view of queue or cache state.</td></tr>';return}
+ var h='<tr><th>pod</th>';
+ SC.forEach(function(k){h+='<th>'+NAMES[k]+'<br>score x weight</th>'});
+ h+='<th>total</th><th>'+(L.picker==='weighted-random-picker'?'chance':'result')+'</th></tr>';
+ L.rows.forEach(function(row,i){
+  h+='<tr'+(i===L.idx?' class="win"':'')+'><td>pod-'+i+'</td>';
+  SC.forEach(function(k){
+   if(row.part[k]===null){h+='<td class="off">off</td>';return}
+   var sub=k==='queue'?'saw queue '+row.raw.queue+(row.raw.queue!==row.live?' (live '+row.live+')':''):k==='kv'?'saw '+Math.round(row.raw.kv)+'% used':k==='prefix'?(row.raw.prefix?'prefix hit':'miss'):row.raw.token+' tokens in flight';
+   h+='<td>'+f2(row.sc[k])+' x '+C.w[k]+' = <b>'+f2(row.part[k])+'</b><small>'+sub+'</small></td>';
+  });
+  h+='<td class="tot">'+f2(row.tot)+'</td><td>'+(L.picker==='weighted-random-picker'?Math.round(row.prob*100)+'%':(i===L.idx?'picked':''))+'</td></tr>';
+ });
+ t.innerHTML=h;
+}
+function renderStats(){
+ var tot=S.counts.reduce(function(a,b){return a+b},0)||1,h='<h2>Where requests went</h2>',w=p95();
+ S.counts.forEach(function(c,i){h+='<div class="dist"><span>pod-'+i+'</span><div class="bar"><i style="width:'+(c/tot*100)+'%"></i></div><span>'+c+' ('+Math.round(c/tot*100)+'%)</span></div>'});
+ var mq=Math.max.apply(0,S.pods.map(function(p){return p.q.length})),mnq=Math.min.apply(0,S.pods.map(function(p){return p.q.length}));
+ h+='<div class="kv"><div>p95 wait (last 10 s, synthetic)<b>'+(w/1000).toFixed(2)+' s</b></div><div>queue spread<b>'+mnq+' to '+mq+'</b></div><div>longest same-pod run<b>'+S.maxRun+'</b></div><div>requests routed<b>'+S.picks+'</b></div></div>';
+ $('stats').innerHTML=h;
+}
+/* ---------- controls ---------- */
+function syncUi(){
+ $('baseline').checked=C.baseline;
+ [].forEach.call(document.getElementsByName('pk'),function(r){r.checked=r.value===C.picker});
+ SC.forEach(function(k){$('on_'+k).checked=C.on[k];$('w_'+k).value=C.w[k];$('v_'+k).textContent=C.w[k]});
+ $('stale').value=C.stale;$('v_stale').textContent=C.stale?C.stale+' ms':'live';
+ $('rate').value=C.rate;$('v_rate').textContent=C.rate;
+ $('long').value=C.longPct;$('v_long').textContent=C.longPct+'%';
+ $('reuse').value=C.reusePct;$('v_reuse').textContent=C.reusePct+'%';
+ $('pickers').className='pk'+(C.baseline?' dim':'');
+ $('pauseBtn').textContent=paused?'Resume':'Pause';
+}
+function ctlLog(s){log('config: '+s)}
+function wire(){
+ $('baseline').onchange=function(){C.baseline=this.checked;cfgChanged();syncUi();ctlLog(C.baseline?'plain Service baseline, no Endpoint Picker in the path':'Endpoint Picker back in the path')};
+ [].forEach.call(document.getElementsByName('pk'),function(r){r.onchange=function(){if(this.checked){C.picker=this.value;cfgChanged();ctlLog('picker = '+PNAME[C.picker])}}});
+ SC.forEach(function(k){
+  $('on_'+k).onchange=function(){C.on[k]=this.checked;cfgChanged();ctlLog(NAMES[k]+(this.checked?' enabled':' disabled'))};
+  $('w_'+k).oninput=function(){C.w[k]=+this.value;$('v_'+k).textContent=this.value;cfgChanged()};
+  $('w_'+k).onchange=function(){ctlLog(NAMES[k]+' weight = '+C.w[k])};
+ });
+ $('stale').oninput=function(){C.stale=+this.value;S.snap=null;$('v_stale').textContent=C.stale?C.stale+' ms':'live';cfgChanged()};
+ $('stale').onchange=function(){ctlLog('metrics staleness = '+(C.stale?C.stale+' ms':'live'))};
+ $('rate').oninput=function(){C.rate=+this.value;$('v_rate').textContent=C.rate};
+ $('long').oninput=function(){C.longPct=+this.value;$('v_long').textContent=C.longPct+'%'};
+ $('reuse').oninput=function(){C.reusePct=+this.value;$('v_reuse').textContent=C.reusePct+'%'};
+ $('burstBtn').onclick=burst;
+ $('pauseBtn').onclick=function(){paused=!paused;syncUi()};
+ $('reset').onclick=doReset;
+}
+function doReset(){
+ rng=mk(seed);resetCtl();S=fresh();CH=chFresh();paused=false;
+ $('events').innerHTML='';
+ syncUi();renderCh();render();
+ log('router started: profile default = queue-scorer 2, kv-cache-utilization-scorer 2, prefix-cache-scorer 3, max-score-picker','a');
+}
+rng=mk(seed);resetCtl();S=fresh();
+wire();syncUi();renderCh();render();
+log('router started: profile default = queue-scorer 2, kv-cache-utilization-scorer 2, prefix-cache-scorer 3, max-score-picker','a');
+timer=setInterval(function(){if(!paused)tick()},DT);
+window.__sim={
+ tick:function(n){for(var i=0;i<(n||1);i++)tick()},
+ burst:burst,predict:predict,
+ stop:function(){clearInterval(timer);timer=null},
+ state:function(){return{t:S.t,queues:S.pods.map(function(p){return p.q.length}),running:S.pods.map(function(p){return p.run.length}),counts:S.counts.slice(),run:S.run,maxRun:S.maxRun,step:CH.step,success:CH.success,done:CH.done.slice(),herd:CH.herd,fixPicks:CH.fixPicks,fixBad:CH.fixBad,paused:paused,cfg:JSON.parse(JSON.stringify(C))}},
+ setCfg:function(o){Object.keys(o).forEach(function(k){if(typeof o[k]==='object')Object.assign(C[k],o[k]);else C[k]=o[k]});S.snap=null;cfgChanged();syncUi()}
+};
+})();
+</script>
+</body>
+</html>
