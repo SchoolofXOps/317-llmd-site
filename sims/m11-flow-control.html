@@ -262,7 +262,7 @@
     lastFlush=S.t;
     Object.keys(logPending).forEach(function(k){
       var p=logPending[k];
-      logEv('drop','429 x-llm-d-request-dropped-reason='+p.reason+' x'+p.n+'  class='+(p.c==='sup'?'support-chat':'code-review')+' fairness-id='+p.flow+(p.n>1?' (+others)':''));
+      logEv('drop',(S.fc?'429 x-llm-d-request-dropped-reason='+p.reason:'429 "system saturated, sheddable request dropped" (flow control off: no reason header)')+' x'+p.n+'  class='+(p.c==='sup'?'support-chat':'code-review')+' fairness-id='+p.flow+(p.n>1?' (+others)':''));
     });
     logPending={};
   }
